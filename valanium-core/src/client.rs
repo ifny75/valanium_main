@@ -503,6 +503,8 @@ impl Engine {
         let _ = rustls::crypto::ring::default_provider().install_default();
 
         let (tx, rx) = mpsc::unbounded_channel();
+        #[cfg(target_os = "android")]
+        let sink = crate::call_history::observe(sink, tx.downgrade());
         let pairing_commands = tx.downgrade();
         let call_commands = tx.downgrade();
         let call_cancel = Arc::new(crate::calls::Cancellation::default());
@@ -886,6 +888,23 @@ fn handle_local(command: &Command, store: &Store, sink: &EventSink) -> bool {
             Err(err) => fail(sink, "storage", &err.to_string()),
         },
 
+        Command::RecordCall { peer, entry } => {
+            if let Ok(device) = hex::decode(peer) {
+                if let Ok(Some(id)) = store.conversation_with(&device) {
+                    if let Ok(calls) = crate::call_history::append(store, &id, entry) {
+                        sink(Event::CallHistory { conversation: hex::encode(id), calls });
+                    }
+                }
+            }
+        }
+        Command::CallHistory { conversation } => {
+            if let Ok(id) = hex::decode(conversation) {
+                match crate::call_history::load(store, &id) {
+                    Ok(calls) => sink(Event::CallHistory { conversation: conversation.clone(), calls }),
+                    Err(err) => fail(sink, "storage", &err.to_string()),
+                }
+            }
+        }
         Command::History { conversation, limit, before } => match hex::decode(conversation) {
             Ok(id) => match store.list_messages(&id, *limit, parse_cursor(before)) {
                 Ok(rows) => {

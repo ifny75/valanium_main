@@ -782,9 +782,11 @@ impl Store {
     }
 
     pub fn delete_conversation(&self, conversation: &[u8]) -> Result<usize> {
-        Ok(self
-            .connection
-            .execute("DELETE FROM messages WHERE conversation = ?1", params![conversation])?)
+        self.atomic(|| {
+            self.connection.execute("DELETE FROM settings WHERE k=?1",
+                params![crate::call_history::key(conversation)])?;
+            Ok(self.connection.execute("DELETE FROM messages WHERE conversation = ?1", params![conversation])?)
+        })
     }
 }
 
@@ -966,6 +968,21 @@ mod tests {
             let store = Store::open(db.path(), b"wrong").unwrap();
             assert!(matches!(store.load_mls(), Err(CoreError::StoreLocked)));
         }
+    }
+
+    #[test]
+    fn call_records_are_local_persistent_and_clear_with_the_thread() {
+        use crate::call_history::{append, load, Entry};
+        let db = TempDb::new("log");
+        let store = Store::open(db.path(), b"pw").unwrap();
+        let entry = Entry { at: 100, seconds: 45, kind: "incoming".into() };
+        append(&store, b"group-1", &entry).unwrap();
+        assert!(load(&store, b"group-2").unwrap().is_empty());
+        drop(store);
+        let store = Store::open(db.path(), b"pw").unwrap();
+        assert_eq!(load(&store, b"group-1").unwrap()[0].seconds, 45);
+        store.delete_conversation(b"group-1").unwrap();
+        assert!(load(&store, b"group-1").unwrap().is_empty());
     }
 
     #[test]

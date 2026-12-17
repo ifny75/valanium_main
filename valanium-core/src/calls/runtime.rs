@@ -282,7 +282,7 @@ pub(crate) fn end(id: &str, reject: bool, sink: &EventSink) -> Result<(String, S
             let active = state.active.take().unwrap();
             let peer = active.peer.clone();
             state.remember(&peer, id);
-            status(sink, &peer, id, "ended");
+            status(sink, &peer, id, if reject { "declined" } else { "ended" });
             drop(active);
             Ok((
                 peer,

@@ -142,6 +142,10 @@ pub enum Command {
     CallReject { call_id: String },
     CallEnd { call_id: String },
     CallState,
+    CallHistory { conversation: String },
+    // Only the native call runtime can create a local record.
+    #[serde(skip)]
+    RecordCall { peer: String, entry: crate::call_history::Entry },
     #[serde(skip)]
     CallDispatch { peer: String, signal: crate::calls::Signal },
     CallMute { call_id: String, muted: bool },
@@ -391,6 +395,7 @@ pub enum Event {
     /// не бывает — связь рвётся молча.
     PeerOnline { peer_device: String },
     /// Собеседник набирает текст.
+    CallHistory { conversation: String, calls: Vec<crate::call_history::Entry> },
     CallStatus { peer_device:String, call_id:String, status:String },
     PeerTyping { peer_device: String, active: bool },
     /// Текущая политика и выпущенные приглашения.
