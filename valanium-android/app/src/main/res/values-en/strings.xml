@@ -458,4 +458,7 @@
     <string name="attach_image">Attach photo</string>
     <string name="messenger_search">Search or enter an OBS code</string>
     <string name="secure_message_hint">Secure message…</string>
+    <string name="go_back">Back</string>
+    <string name="play_clip">Play</string>
+    <string name="stop_clip">Stop</string>
 </resources>

@@ -1010,7 +1010,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         int savedTextSize = preferences.contains("message_text_size")
                 ? preferences.getInt("message_text_size", 15)
                 : (preferences.getBoolean("large_text", false) ? 18 : 15);
-        int savedWidth = preferences.getInt("message_width", 72);
+        int savedWidth = preferences.getInt("message_width", 76);
         messageTextSize.setProgress(Math.max(0, Math.min(8, savedTextSize - 12)));
         messageWidth.setProgress(Math.max(0, Math.min(34, savedWidth - 58)));
         interfaceScale.setProgress(Math.max(0, Math.min(30, preferences.getInt("interface_scale", 100) - 85)));
@@ -1481,13 +1481,22 @@ public final class MainActivity extends Activity implements Events.Listener {
         tabBar.setBackground(pill(light ? 0xeefafafa : 0xd8121214, light ? 0x22000000 : 0x50ffffff));
         findViewById(R.id.open_settings).setBackground(pill(surface, line));
         findViewById(R.id.search_bar).setBackground(pill(surface, line));
+        findViewById(R.id.peer_tools).setBackground(pill(surface, 0));
+        findViewById(R.id.thread_divider).setBackgroundColor(line);
+        findViewById(R.id.composer_row).setBackground(pill(
+                light ? 0xfff6f7f9 : 0xff1a1a1e, line));
+        composer.setTextColor(themeText());
+        composer.setHintTextColor(dimText());
+        boolean composing = findViewById(R.id.send).getVisibility() == View.VISIBLE;
+        styleComposer(composing);
         newPeer.setTextColor(themeText());
         newPeer.setHintTextColor(dimText());
         for (int id : new int[]{R.id.chat_logo, R.id.open_settings, R.id.open_chat,
-                R.id.search_icon, R.id.chat_lock}) {
+                R.id.search_icon, R.id.chat_lock, R.id.chat_back, R.id.record_voice,
+                R.id.call_peer, R.id.verify_peer, R.id.peer_lock}) {
             ImageView image = findViewById(id);
             image.setImageTintList(ColorStateList.valueOf(
-                    id == R.id.search_icon || id == R.id.chat_lock ? dimText() : themeText()));
+                    id == R.id.search_icon || id == R.id.chat_lock || id == R.id.peer_lock ? dimText() : themeText()));
         }
     }
 
@@ -1503,17 +1512,17 @@ public final class MainActivity extends Activity implements Events.Listener {
     private int themeIncomingBubble() {
         switch (themeName()) {
             case "black": return Color.rgb(16, 16, 16);
-            case "light": return Color.rgb(238, 234, 242);
+            case "light": return Color.rgb(242, 242, 244);
             default: return Color.rgb(31, 31, 35);
         }
     }
 
     private int mutedText() {
-        return "light".equals(themeName()) ? Color.rgb(91, 83, 105) : getColor(R.color.valanium_muted);
+        return "light".equals(themeName()) ? Color.rgb(82, 84, 94) : getColor(R.color.valanium_muted);
     }
 
     private int dimText() {
-        return "light".equals(themeName()) ? Color.rgb(118, 110, 130) : getColor(R.color.valanium_dim);
+        return "light".equals(themeName()) ? Color.rgb(103, 105, 114) : getColor(R.color.valanium_dim);
     }
 
     private int themeText() {
@@ -1569,7 +1578,8 @@ public final class MainActivity extends Activity implements Events.Listener {
      */
     private void applyThemeText(View view) {
         // Message bubbles and their previews pick colours from the bubble itself.
-        if (Boolean.TRUE.equals(view.getTag(R.id.self_colored_tag))) return;
+        if (Boolean.TRUE.equals(view.getTag(R.id.self_colored_tag))
+                || view == profileAvatar || view == peerAvatar || view.getId() == R.id.nav_unread) return;
         if (view instanceof TextView) {
             TextView label = (TextView) view;
             Object stored = label.getTag(R.id.base_text_color_tag);
@@ -1603,7 +1613,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
         reset.apply();
         messageTextSize.setProgress(3);
-        messageWidth.setProgress(14);
+        messageWidth.setProgress(18);
         interfaceScale.setProgress(15);
         cornerRadius.setProgress(8);
         bubbleRadius.setProgress(18);
@@ -1940,9 +1950,11 @@ public final class MainActivity extends Activity implements Events.Listener {
                 new int[]{(accent & 0x00ffffff) | 0x66000000, Color.DKGRAY}));
         styleMessenger();
         if (currentScreen != null) updateTabBar(currentScreen);
+        if (chatListAdapter != null) chatListAdapter.notifyDataSetChanged();
+        if (requestListAdapter != null) requestListAdapter.notifyDataSetChanged();
         showList(requestList.getVisibility() == View.VISIBLE ? LIST_REQUESTS : LIST_CHATS);
         int text = Color.luminance(accent) > .4 ? Color.rgb(16, 16, 16) : Color.WHITE;
-        for (int id : new int[]{R.id.send, R.id.migrate, R.id.entry_submit,
+        for (int id : new int[]{R.id.migrate, R.id.entry_submit,
                 R.id.recover_submit}) {
             Button button = findViewById(id);
             button.setBackgroundTintList(ColorStateList.valueOf(accent));
@@ -2044,40 +2056,20 @@ public final class MainActivity extends Activity implements Events.Listener {
                 outgoingText());
     }
 
-    private int outgoingBubbleMid() {
-        int accent = accentColor();
-        return blend(blend(accent, Color.WHITE, .86f), blend(accent, themePanel(), .84f), .5f);
-    }
-
     private int outgoingText() {
-        return Color.luminance(outgoingBubbleMid()) > .45 ? Color.rgb(16, 16, 16) : Color.WHITE;
+        return Color.luminance(accentColor()) > .18 ? Color.rgb(12, 12, 14) : Color.WHITE;
     }
 
     private int outgoingMeta() {
-        return Color.luminance(outgoingBubbleMid()) > .45 ? Color.argb(170, 16, 16, 16) : Color.argb(190, 255, 255, 255);
+        return outgoingText() == Color.WHITE ? 0xfaffffff : 0xd0000000;
     }
 
-    /** Общая форма пузыря: одна на переписку и на превью в настройках. */
     private GradientDrawable bubbleBackground(boolean outgoing) {
         GradientDrawable background = new GradientDrawable();
-        if (outgoing) {
-            int accent = accentColor();
-            background.setOrientation(GradientDrawable.Orientation.TL_BR);
-            background.setColors(new int[]{
-                    blend(accent, Color.WHITE, .86f),
-                    blend(accent, themePanel(), .84f),
-            });
-        } else {
-            background.setColor(themeIncomingBubble());
-        }
+        background.setColor(outgoing ? accentColor() : themeIncomingBubble());
         background.setCornerRadius(dp(bubbleRadiusDp()));
-        if (!outgoing) {
-            String dividers = appearancePreferences == null
-                    ? "soft" : appearancePreferences.getString("dividers", "soft");
-            background.setStroke(dp(1), "none".equals(dividers) ? Color.TRANSPARENT
-                    : Color.argb("soft".equals(dividers) ? 38 : 68,
-                            Color.red(accentColor()), Color.green(accentColor()),
-                            Color.blue(accentColor())));
+        if (!outgoing && "full".equals(appearancePreferences.getString("dividers", "soft"))) {
+            background.setStroke(1, dimText());
         }
         return background;
     }
@@ -2921,6 +2913,13 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void openNewChat() {
         String raw = newPeer.getText().toString().trim();
+        if (raw.isEmpty()) {
+            showList(LIST_CHATS);
+            newPeer.requestFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .showSoftInput(newPeer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            return;
+        }
         String chatCode = raw.toUpperCase(Locale.ROOT);
         if (chatCode.matches("OBS-[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}")) {
             if (!profilesSupported) {
@@ -2990,6 +2989,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 String next = s.toString().trim().toLowerCase(Locale.ROOT);
                 if (next.equals(listFilter)) return;
                 listFilter = next;
+                if (!next.isEmpty()) showList(LIST_CHATS);
                 renderPeers();
             }
         });
@@ -2997,6 +2997,18 @@ public final class MainActivity extends Activity implements Events.Listener {
             openNewChat();
             return true;
         });
+    }
+
+    private void styleComposer(boolean composing) {
+        ImageView attach = findViewById(R.id.attach_photo);
+        ImageView send = findViewById(R.id.send);
+        send.setVisibility(composing ? View.VISIBLE : View.GONE);
+        recordVoice.setVisibility(composing ? View.GONE : View.VISIBLE);
+        int contrast = outgoingText();
+        attach.setBackground(composing ? null : pill(accentColor(), 0));
+        attach.setImageTintList(ColorStateList.valueOf(composing ? themeText() : contrast));
+        send.setBackground(pill(accentColor(), 0));
+        send.setImageTintList(ColorStateList.valueOf(contrast));
     }
 
     private void wireTyping() {
@@ -3016,8 +3028,14 @@ public final class MainActivity extends Activity implements Events.Listener {
                 calculation.setText(suggestion);
                 calculation.setVisibility(suggestion.isEmpty() ? View.GONE : View.VISIBLE);
                 boolean hasText = s.toString().trim().length() > 0;
-                findViewById(R.id.send).setVisibility(hasText ? View.VISIBLE : View.GONE);
-                recordVoice.setVisibility(hasText ? View.GONE : View.VISIBLE);
+                if (hasText != (findViewById(R.id.send).getVisibility() == View.VISIBLE)) {
+                    styleComposer(hasText);
+                    View action = findViewById(hasText ? R.id.send : R.id.record_voice);
+                    if (motionEnabled()) {
+                        action.setAlpha(.5f);
+                        action.animate().alpha(1f).setDuration(120).start();
+                    }
+                }
                 if (currentPeer == null || s.length() == 0) return;
                 if (!permits("typing", currentPeer)) return;
                 long now = System.currentTimeMillis();
@@ -3773,7 +3791,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         FrameLayout row = created ? new FrameLayout(this) : (FrameLayout) recycled;
         row.removeAllViews();
         row.setPadding(0, 0, 0, dp(item.bottomMarginDp));
-        View bubble = buildBubble(item.body, item.outgoing, currentPeer);
+        View bubble = buildBubble(item.body, item.outgoing, currentPeer, item.timestamp);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         SwipeMessageLayout swipe = new SwipeMessageLayout(this, bubble,
@@ -3914,7 +3932,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             badgeParams.topMargin = dp(3);
             badgeParams.gravity = Gravity.END;
             badge.setLayoutParams(badgeParams);
-            meta.addView(time);
+            time.setSingleLine(true);
+            meta.addView(time, new LinearLayout.LayoutParams(-2, -2));
             meta.addView(badge);
 
             row.addView(avatar);
@@ -3937,7 +3956,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (call) {
             holder.time.setVisibility(View.GONE);
             holder.subtitle.setText(R.string.call_action);
-            holder.badge.setBackground(getDrawable(R.drawable.ic_messenger_phone));
+            holder.badge.setBackground(getDrawable(R.drawable.ic_messenger_phone).mutate());
             holder.badge.getBackground().setTint(themeText());
             row.setOnClickListener(v -> new AlertDialog.Builder(this)
                     .setTitle(displayName(peer)).setNegativeButton(R.string.cancel, null)
@@ -4603,8 +4622,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         TypingIndicator dots=findViewById(R.id.peer_typing_dots);
         dots.setColor(accentColor());dots.setVisibility(typing?View.VISIBLE:View.GONE);
         TextView label=findViewById(R.id.peer_state);
-        label.setText(typing?getString(R.string.typing):online?I18n.t("● В сети недавно"):I18n.t("Статус не сообщается"));
-        label.setTextColor(online?getColor(R.color.valanium_green):themeText());
+        label.setText(typing ? getString(R.string.typing) : online ? I18n.t("● В сети недавно") : "");
+        label.setTextColor(online && !typing && !"light".equals(themeName()) ? getColor(R.color.valanium_green) : mutedText());
         label.setContentDescription(label.getText());
         ui.removeCallbacks(activityExpiry);
         if(typing||online)ui.postDelayed(activityExpiry,1000);
@@ -4668,6 +4687,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void applyAvatar(TextView view, Profile profile, String fallback, String seed) {
+        view.setTextColor(Color.WHITE);
         int tint = 0;
         if (profile == null || profile.avatarBase64.isEmpty()) {
             view.setText(fallback);
@@ -4818,6 +4838,10 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private View buildBubble(String body, boolean outgoing, String peer) {
+        return buildBubble(body, outgoing, peer, 0);
+    }
+
+    private View buildBubble(String body, boolean outgoing, String peer, long timestamp) {
         JSONObject content = parseContent(body);
         // Отметка о прочтении — не сообщение: она меняет галочки у уже
         // нарисованных пузырей и своего места в ленте не занимает.
@@ -4830,9 +4854,9 @@ public final class MainActivity extends Activity implements Events.Listener {
         bubble.setOrientation(LinearLayout.VERTICAL);
         String id = content.optString("id");
         if (!id.isEmpty()) bubble.setTag(id);
-        int horizontal = compactMessages.isChecked() ? 12 : 16;
-        int vertical = compactMessages.isChecked() ? 8 : 11;
-        bubble.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(vertical));
+        int horizontal = compactMessages.isChecked() ? 10 : 13;
+        int vertical = compactMessages.isChecked() ? 6 : 9;
+        bubble.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(6));
         bubble.setBackground(bubbleBackground(outgoing));
         bubble.setTag(R.id.self_colored_tag, Boolean.TRUE);
 
@@ -4881,6 +4905,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                         new PhotoViewer(this, bitmap, () -> openEditor(bitmap, false, peer)).show();
                     }
                 });
+                bubble.setPadding(dp(4), dp(4), dp(4), dp(6));
                 bubble.addView(image);
             } catch (RuntimeException ignored) {
                 TextView failed = new TextView(this); failed.setText(I18n.t("Не удалось открыть фото")); failed.setTextColor(Color.GRAY); bubble.addView(failed);
@@ -4888,6 +4913,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         } else {
             TextView text = new TextView(this);
             text.setText(content.optString("text", body));
+            text.setTypeface(getResources().getFont(R.font.inter_regular));
             text.setTextColor(outgoing
                     ? outgoingText()
                     : themeText());
@@ -4913,21 +4939,37 @@ public final class MainActivity extends Activity implements Events.Listener {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             bubble.addView(text);
         }
-        if (outgoing && !id.isEmpty()) {
+        if (timestamp > 0 || (outgoing && !id.isEmpty())) {
             TextView delivery = new TextView(this);
-            delivery.setTag("delivery");
-            boolean read = readIds.contains(id);
-            String state = deliveryStates.get(deliveryKey(conversations.get(peer), id));
-            String label = DeliveryStatus.label(state, deliveryOnline, read);
-            delivery.setText(label);
-            delivery.setContentDescription(label);
-            delivery.setTextColor(outgoingMeta());
-            delivery.setTextSize(9);
-            delivery.setTag(R.id.base_text_size_tag, 9f);
-            delivery.setGravity(Gravity.END);
-            LinearLayout.LayoutParams deliveryParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            deliveryParams.gravity = Gravity.END; deliveryParams.topMargin = dp(3); delivery.setLayoutParams(deliveryParams);
-            bubble.addView(delivery);
+            String time = timestamp > 0 ? new SimpleDateFormat("HH:mm", Locale.getDefault())
+                    .format(new Date(normalizeTimestamp(timestamp))) : "";
+            int color = outgoing ? outgoingMeta() : mutedText();
+            delivery.setTextColor(color);
+            delivery.setTextSize(10);
+            delivery.setIncludeFontPadding(false);
+            delivery.setTag(R.id.base_text_size_tag, 10f);
+            delivery.setText(time);
+            if (outgoing && !id.isEmpty()) {
+                delivery.setTag("delivery");
+                boolean read = readIds.contains(id);
+                String state = deliveryStates.get(deliveryKey(conversations.get(peer), id));
+                String label = DeliveryStatus.label(state, deliveryOnline, read);
+                delivery.setContentDescription((time + " " + label).trim());
+                if (read) {
+                    Drawable check = getDrawable(R.drawable.ic_messenger_check).mutate();
+                    check.setTint(color);
+                    check.setBounds(0, 0, dp(11), dp(11));
+                    delivery.setCompoundDrawablesRelative(null, null, check, null);
+                    delivery.setCompoundDrawablePadding(dp(4));
+                } else {
+                    delivery.setText((time + "  " + label).trim());
+                }
+            }
+            LinearLayout.LayoutParams meta = new LinearLayout.LayoutParams(-2, -2);
+            meta.gravity = Gravity.END;
+            meta.topMargin = dp(2);
+            if ("image".equals(content.optString("type"))) meta.setMarginEnd(dp(10));
+            bubble.addView(delivery, meta);
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -5522,27 +5564,19 @@ public final class MainActivity extends Activity implements Events.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumWidth(Math.min(maxWidth, dp(210)));
+        row.setLayoutParams(new LinearLayout.LayoutParams(Math.min(maxWidth, dp(216)), -2));
 
-        Button play = new Button(this);
-        play.setText("▶");
-        play.setAllCaps(false);
-        play.setTextColor(tint);
+        android.widget.ImageButton play = new android.widget.ImageButton(this);
+        play.setImageResource(R.drawable.ic_messenger_play);
+        play.setImageTintList(ColorStateList.valueOf(tint));
+        play.setContentDescription(getString(R.string.play_clip));
+        play.setPadding(dp(9), dp(9), dp(9), dp(9));
         play.setStateListAnimator(null);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.argb(38, Color.red(tint), Color.green(tint), Color.blue(tint)));
-        play.setBackground(circle);
-        play.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        play.setBackground(null);
+        play.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
 
-        android.widget.ProgressBar track = new android.widget.ProgressBar(
-                this, null, android.R.attr.progressBarStyleHorizontal);
-        track.setMax(1000);
-        track.setProgressTintList(ColorStateList.valueOf(tint));
-        track.setProgressBackgroundTintList(ColorStateList.valueOf(
-                Color.argb(60, Color.red(tint), Color.green(tint), Color.blue(tint))));
-        LinearLayout.LayoutParams trackParams =
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        VoiceProgress track = new VoiceProgress(this, tint);
+        LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(0, dp(30), 1f);
         trackParams.setMarginStart(dp(10));
         trackParams.setMarginEnd(dp(10));
         track.setLayoutParams(trackParams);
@@ -5565,15 +5599,16 @@ public final class MainActivity extends Activity implements Events.Listener {
         play.setOnClickListener(v -> playVoice(content, play, track, time, seconds));
         row.addView(play);
         row.addView(track);
-        row.addView(time);
+        row.addView(time, new LinearLayout.LayoutParams(-2, -2));
         return row;
     }
 
-    private void playVoice(JSONObject content, Button play, android.widget.ProgressBar track,
+    private void playVoice(JSONObject content, android.widget.ImageButton play, VoiceProgress track,
             TextView time, int seconds) {
         if (voicePlayer != null && voicePlayer.isPlaying()) {
             stopVoicePlayback();
-            play.setText("▶");
+            play.setImageResource(R.drawable.ic_messenger_play);
+            play.setContentDescription(getString(R.string.play_clip));
             return;
         }
         try {
@@ -5592,7 +5627,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             player.prepare();
             player.start();
             voicePlayer = player;
-            play.setText("❚❚");
+            play.setImageResource(android.R.drawable.ic_media_pause);
+            play.setContentDescription(getString(R.string.stop_clip));
 
             Runnable progress = new Runnable() {
                 @Override public void run() {
@@ -5607,7 +5643,8 @@ public final class MainActivity extends Activity implements Events.Listener {
 
             player.setOnCompletionListener(done -> {
                 ui.removeCallbacks(progress);
-                play.setText("▶");
+                play.setImageResource(R.drawable.ic_messenger_play);
+                play.setContentDescription(getString(R.string.play_clip));
                 track.setProgress(0);
                 time.setText(clock(seconds));
                 stopVoicePlayback();
@@ -6024,7 +6061,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
         TextView message = new TextView(this);
         message.setText(text);
-        message.setTextColor(title == null ? Color.WHITE : mutedText());
+        message.setTextColor(title == null ? Color.WHITE : 0xffc7c7cf);
         message.setTextSize(title == null ? 12 : 11);
         message.setMaxLines(1);
         message.setEllipsize(TextUtils.TruncateAt.END);
@@ -6038,8 +6075,13 @@ public final class MainActivity extends Activity implements Events.Listener {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
-        params.setMargins(dp(32), 0, dp(32),
-                tabBar != null && tabBar.getVisibility() == View.VISIBLE ? dp(86) : dp(14));
+        int bottom = dp(14);
+        if (tabBar != null && tabBar.isShown()) {
+            bottom += tabBar.getHeight() + ((FrameLayout.LayoutParams) tabBar.getLayoutParams()).bottomMargin;
+        } else if (screenConversation.isShown()) {
+            bottom += screenConversation.getPaddingBottom() + findViewById(R.id.composer_row).getHeight();
+        }
+        params.setMargins(dp(8), 0, dp(8), bottom);
         root.addView(card, params);
         inAppBanner = card;
         card.setAlpha(0f);
