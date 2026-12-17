@@ -18,13 +18,19 @@ android {
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         // Device logout tests must never operate on the user's installed account.
         if (providers.gradleProperty("isolatedTest").isPresent) {
-            applicationId = "app.valanium.qa"
+            // Screenshots use a clean sandbox even if the regular QA account has an app lock.
+            applicationId = if (providers.gradleProperty("isolatedTest").get() == "visual")
+                "app.valanium.qa.visual" else "app.valanium.qa"
         }
 
         ndk {
             // Portable APK предназначен для современных физических телефонов.
             abiFilters += listOf("arm64-v8a")
         }
+    }
+
+    if (providers.gradleProperty("isolatedTest").orNull == "visual") {
+        sourceSets.getByName("androidTest").java.setSrcDirs(listOf("src/visualTest/java"))
     }
 
     // AndroidX не подключается намеренно: активность наследуется от
