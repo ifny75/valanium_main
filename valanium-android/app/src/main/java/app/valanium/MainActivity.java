@@ -504,6 +504,23 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.privacy_section_back).setOnClickListener(v -> goBack());
         findViewById(R.id.appearance_back).setOnClickListener(v -> goBack());
         findViewById(R.id.open_appearance).setOnClickListener(v -> open(screenAppearance));
+        LinearLayout details = findViewById(R.id.network_details);
+        View info = findViewById(R.id.network_info);
+        View arrow = details.getChildAt(details.getChildCount() - 1);
+        MotionSpring reveal = new MotionSpring(value -> arrow.setRotation(90f * value));
+        details.setOnClickListener(v -> {
+            boolean expand = info.getVisibility() != View.VISIBLE;
+            info.setVisibility(expand ? View.VISIBLE : View.GONE);
+            details.setSelected(expand);
+            reveal.animateTo(expand ? 1f : 0f);
+            if (expand) {
+                renderTorCircuit();
+                info.post(() -> {
+                    if (info.isShown()) info.requestRectangleOnScreen(
+                            new android.graphics.Rect(0, 0, info.getWidth(), Math.min(info.getHeight(), dp(190))));
+                });
+            }
+        });
         findViewById(R.id.open_connection).setOnClickListener(v -> {
             open(screenConnection);
             renderConnectionOverview();
@@ -604,7 +621,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         // Sharing has a labelled action in the empty state and in settings.
         findViewById(R.id.copy_chat_code).setVisibility(View.GONE);
         configureTransport();
-        for (String[][] table : new String[][][]{PRIVACY_SPEC, EMBLEMS, PROFILE_COLORS})
+        for (String[][] table : new String[][][]{EMBLEMS, PROFILE_COLORS})
             for (String[] row : table) for (int i=1;i<row.length;i++) row[i]=I18n.t(row[i]);
         findViewById(R.id.language_entry).setOnClickListener(v -> chooseLanguage());
         findViewById(R.id.language_settings).setOnClickListener(v -> chooseLanguage());
@@ -994,8 +1011,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             visual.putBoolean("friendly_visual_v1", true).apply();
         }
         int savedTextSize = preferences.contains("message_text_size")
-                ? preferences.getInt("message_text_size", 15)
-                : (preferences.getBoolean("large_text", false) ? 18 : 15);
+                ? preferences.getInt("message_text_size", 14)
+                : (preferences.getBoolean("large_text", false) ? 18 : 14);
         int savedWidth = preferences.getInt("message_width", 76);
         messageTextSize.setProgress(Math.max(0, Math.min(8, savedTextSize - 12)));
         messageWidth.setProgress(Math.max(0, Math.min(34, savedWidth - 58)));
@@ -1475,8 +1492,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         composer.setHintTextColor(dimText());
         boolean composing = findViewById(R.id.send).getVisibility() == View.VISIBLE;
         styleComposer(composing);
-        ((Button) findViewById(R.id.language_settings)).setCompoundDrawableTintList(
-                ColorStateList.valueOf(accentForLabel()));
         ((ImageView) findViewById(R.id.entry_route_icon)).setImageTintList(ColorStateList.valueOf(themeText()));
         newPeer.setTextColor(themeText());
         newPeer.setHintTextColor(dimText());
@@ -1486,7 +1501,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 R.id.connection_back, R.id.protection_back, R.id.appearance_back, R.id.chat_settings_back,
                 R.id.data_back, R.id.admin_back,
                 R.id.search_icon, R.id.chat_lock, R.id.chat_back, R.id.record_voice,
-                R.id.call_peer, R.id.verify_peer, R.id.peer_lock}) {
+                R.id.call_peer, R.id.verify_peer, R.id.peer_lock, R.id.scroll_to_bottom}) {
             ImageView image = findViewById(id);
             image.setImageTintList(ColorStateList.valueOf(
                     id == R.id.search_icon || id == R.id.chat_lock || id == R.id.peer_lock ? dimText() : themeText()));
@@ -1605,7 +1620,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             reset.remove(key);
         }
         reset.apply();
-        messageTextSize.setProgress(3);
+        messageTextSize.setProgress(2);
         messageWidth.setProgress(18);
         interfaceScale.setProgress(15);
         cornerRadius.setProgress(8);
@@ -1975,12 +1990,15 @@ public final class MainActivity extends Activity implements Events.Listener {
                 R.id.dividers_full, R.id.dividers_soft, R.id.dividers_none);
     }
 
-    private void applyDividers() {
+    private int dividerColor() {
         String mode = appearancePreferences.getString("dividers", "soft");
-        int line = "none".equals(mode) ? Color.TRANSPARENT
+        return "none".equals(mode) ? Color.TRANSPARENT
                 : "soft".equals(mode) ? ("light".equals(themeName()) ? 0x10000000 : 0x1cffffff)
                 : ("light".equals(themeName()) ? 0x50000000 : 0x52ffffff);
-        applyPanelStyle(findViewById(R.id.app_root), line);
+    }
+
+    private void applyDividers() {
+        applyPanelStyle(findViewById(R.id.app_root), dividerColor());
     }
 
     private void applyPanelStyle(View view, int line) {
@@ -1992,12 +2010,17 @@ public final class MainActivity extends Activity implements Events.Listener {
         // отклик на нажатие (RippleDrawable), и раньше она попадала под ту же
         // гребёнку: каждая строка получала рамку со скруглением и превращалась
         // в отдельную карточку, а отклик на нажатие пропадал.
+        if (view.getClass() == View.class && view.getLayoutParams() != null
+                && view.getLayoutParams().height == dp(1) && view.getBackground() instanceof android.graphics.drawable.ColorDrawable) {
+            view.setBackgroundColor(line);
+        }
         if (view instanceof LinearLayout && view.getBackground() instanceof GradientDrawable
                 && !"valanium_top_bar".equals(view.getTag())) {
             GradientDrawable panel = new GradientDrawable();
             panel.setColor("light".equals(themeName()) ? 0xfff5f5f7 : themePanel());
             panel.setCornerRadius(dp(cornerRadiusDp()));
             panel.setStroke(1, line);
+            if ("settings_group".equals(view.getTag())) view.setClipToOutline(true);
             view.setBackground(panel);
             view.setElevation(0f);
         }
@@ -2018,13 +2041,13 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void applyPreferencePreview() {
         int textSize = messageTextSp();
         int width = messageWidthPercent();
-        messageTextValue.setText(textSize + " px");
+        messageTextValue.setText(textSize + " sp");
         messageWidthValue.setText(width + "%");
         float scale = (interfaceScale.getProgress() + 85) / 100f;
         settingsPreviewIn.setTextSize(textSize * scale);
         settingsPreviewOut.setTextSize(textSize * scale);
-        int horizontal = compactMessages.isChecked() ? 10 : 14;
-        int vertical = compactMessages.isChecked() ? 7 : 10;
+        int horizontal = compactMessages.isChecked() ? 9 : 12;
+        int vertical = compactMessages.isChecked() ? 6 : 8;
         settingsPreviewIn.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(vertical));
         settingsPreviewOut.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(vertical));
         int maxWidth = Math.max(dp(180), getResources().getDisplayMetrics().widthPixels * width / 100 - dp(32));
@@ -3639,6 +3662,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             myEmblem = optText(event, "emblem");
             myColor = optText(event, "color");
             myChatCode.setText(profile.chatCode);
+            if (currentScreen == screenSettings) renderSettingsSummary();
             profileChatCode.setText(profile.chatCode);
             applyAvatar(profileAvatar, profile, "ME", myDeviceHex);
             renderOwnProfile();
@@ -4140,7 +4164,27 @@ public final class MainActivity extends Activity implements Events.Listener {
         return true;
     }
 
+    private void renderSettingsSummary() {
+        Profile own = profiles.get(myDeviceHex);
+        String name = own != null && !own.displayName.isEmpty() ? own.displayName : getString(R.string.my_profile);
+        ((TextView) findViewById(R.id.open_profile_row_value)).setText(name);
+        TextView avatar = findViewById(R.id.settings_avatar);
+        avatar.setTag(R.id.self_colored_tag, Boolean.TRUE);
+        applyAvatar(avatar, own, initials(name), myDeviceHex);
+        ((TextView) findViewById(R.id.settings_theme)).setText("light".equals(themeName())
+                ? R.string.theme_light : "black".equals(themeName()) ? R.string.theme_black : R.string.theme_dark);
+        Locale language = I18n.locale(this);
+        String display = language.getDisplayLanguage(language);
+        ((TextView) findViewById(R.id.settings_language)).setText(display.substring(0, 1).toUpperCase(language) + display.substring(1));
+        String mode = appearancePreferences.getString(TRANSPORT_KEY, "onion");
+        ((TextView) findViewById(R.id.settings_route)).setText("onion".equals(mode) ? R.string.transport_onion_title
+                : "basic".equals(mode) ? R.string.transport_basic_title : "multihop".equals(mode)
+                ? R.string.transport_multihop_title : R.string.transport_auto_title);
+        ((TextView) findViewById(R.id.settings_version)).setText(appVersion());
+    }
+
     private void show(View screen) {
+        if (screen == screenSettings) renderSettingsSummary();
         if(screen==screenEntry && callUi!=null)callUi.reset();
         if (selectionMode != null && screen != currentScreen) selectionMode.finish();
         currentScreen = screen;
@@ -4826,6 +4870,10 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private View buildBubble(String body, boolean outgoing, String peer, long timestamp) {
+        return buildBubble(body, outgoing, peer, timestamp, false);
+    }
+
+    private View buildBubble(String body, boolean outgoing, String peer, long timestamp, boolean revealAttachment) {
         JSONObject content = parseContent(body);
         // Отметка о прочтении — не сообщение: она меняет галочки у уже
         // нарисованных пузырей и своего места в ленте не занимает.
@@ -4838,9 +4886,10 @@ public final class MainActivity extends Activity implements Events.Listener {
         bubble.setOrientation(LinearLayout.VERTICAL);
         String id = content.optString("id");
         if (!id.isEmpty()) bubble.setTag(id);
-        int horizontal = compactMessages.isChecked() ? 10 : 13;
-        int vertical = compactMessages.isChecked() ? 6 : 9;
-        bubble.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(6));
+        int horizontal = compactMessages.isChecked() ? 9 : 12;
+        int vertical = compactMessages.isChecked() ? 6 : 8;
+        bubble.setPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(vertical));
+        TextView messageText = null;
         bubble.setBackground(bubbleBackground(outgoing));
         bubble.setTag(R.id.self_colored_tag, Boolean.TRUE);
 
@@ -4850,11 +4899,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
 
         String rule = contentRule(content.optString("type"));
-        if (!outgoing && rule != null && !permits(rule, peer)) {
+        if (!revealAttachment && !outgoing && rule != null && !permits(rule, peer)) {
             // Вместо тишины — заглушка: молча выброшенное вложение выглядело бы
             // как потерянное сообщение, и человек не понял бы, что сработала
             // его же настройка. Показать можно — решение остаётся за ним.
-            bubble.addView(hiddenAttachment(body, outgoing, peer, bubble));
+            bubble.addView(hiddenAttachment(body, peer, timestamp, bubble), new LinearLayout.LayoutParams(Math.min(maxWidth, dp(232)), -2));
         } else if ("voice".equals(content.optString("type"))) {
             bubble.addView(voiceRow(content, outgoing, maxWidth));
         } else if ("image".equals(content.optString("type"))) {
@@ -4905,19 +4954,9 @@ public final class MainActivity extends Activity implements Events.Listener {
             text.setTextSize(messageTextSp() * (interfaceScale.getProgress() + 85) / 100f);
             text.setMaxWidth(maxWidth);
             text.setIncludeFontPadding(false);
-            text.setLineSpacing(0, 1.08f);
-            /*
-              Свои параметры обязательны, и вот почему.
-
-              LinearLayout для вертикальной ориентации выдаёт детям без
-              параметров MATCH_PARENT по ширине. Пузырь при этом WRAP_CONTENT,
-              то есть его ширину задаёт самый широкий ребёнок — а у исходящих
-              это подпись «✓✓ прочитано». Текст, будучи MATCH_PARENT,
-              подстраивался под неё: 144 пикселя вместо 725, по слову в строке.
-
-              У входящих подписи нет, поэтому там всё выглядело правильно — и
-              именно поэтому ошибку было легко не заметить.
-            */
+            text.setLineSpacing(0, 1.05f);
+            // The body must measure independently of the delivery label.
+            messageText = text;
             text.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -4929,7 +4968,9 @@ public final class MainActivity extends Activity implements Events.Listener {
                     .format(new Date(normalizeTimestamp(timestamp))) : "";
             int color = outgoing ? outgoingMeta() : mutedText();
             delivery.setTextColor(color);
+            delivery.setTypeface(getResources().getFont(R.font.inter_regular));
             delivery.setTextSize(10);
+            delivery.setMaxWidth(maxWidth);
             delivery.setIncludeFontPadding(false);
             delivery.setTag(R.id.base_text_size_tag, 10f);
             delivery.setText(time);
@@ -4939,21 +4980,35 @@ public final class MainActivity extends Activity implements Events.Listener {
                 String state = deliveryStates.get(deliveryKey(conversations.get(peer), id));
                 String label = DeliveryStatus.label(state, deliveryOnline, read);
                 delivery.setContentDescription((time + " " + label).trim());
-                if (read) {
-                    Drawable check = getDrawable(R.drawable.ic_messenger_check).mutate();
-                    check.setTint(color);
-                    check.setBounds(0, 0, dp(11), dp(11));
-                    delivery.setCompoundDrawablesRelative(null, null, check, null);
-                    delivery.setCompoundDrawablePadding(dp(4));
+                int icon = read ? R.drawable.ic_messenger_check
+                        : "delivered".equals(state) ? R.drawable.ic_double_tick
+                        : "accepted".equals(state) ? R.drawable.ic_single_tick
+                        : state == null || "queued".equals(state) || "sending".equals(state)
+                                ? R.drawable.ic_clock : 0;
+                if (icon != 0) {
+                    Drawable status = getDrawable(icon).mutate();
+                    status.setTint(color);
+                    int size = dp(read ? 11 : 14);
+                    status.setBounds(0, 0, size, size);
+                    delivery.setCompoundDrawablesRelative(null, null, status, null);
+                    delivery.setCompoundDrawablePadding(dp(3));
+                    delivery.setTooltipText(label);
                 } else {
+                    // Failures and unknown states must remain visible without a gesture.
                     delivery.setText((time + "  " + label).trim());
                 }
             }
-            LinearLayout.LayoutParams meta = new LinearLayout.LayoutParams(-2, -2);
-            meta.gravity = Gravity.END;
-            meta.topMargin = dp(2);
-            if ("image".equals(content.optString("type"))) meta.setMarginEnd(dp(10));
-            bubble.addView(delivery, meta);
+            if (messageText != null) {
+                bubble.removeView(messageText);
+                bubble.addView(new MessageLine(this, messageText, delivery, maxWidth, dp(7)),
+                        new LinearLayout.LayoutParams(-2, -2));
+            } else {
+                LinearLayout.LayoutParams meta = new LinearLayout.LayoutParams(-2, -2);
+                meta.gravity = Gravity.END;
+                meta.topMargin = dp(3);
+                if ("image".equals(content.optString("type"))) meta.setMarginEnd(dp(10));
+                bubble.addView(delivery, meta);
+            }
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -4970,7 +5025,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             if (!selectedId.isEmpty()) toggleSelection(selectedId, false); else showMessageMenu(body, outgoing, peer);
             return true;
         });
-        bubble.setContentDescription(I18n.t("Сообщение. Нажмите для действий"));
+        // Leave the text and status exposed to TalkBack as children.
+        if (messageText == null) bubble.setContentDescription(I18n.t("Сообщение. Нажмите для действий"));
         return bubble;
     }
 
@@ -5079,17 +5135,17 @@ public final class MainActivity extends Activity implements Events.Listener {
         String quote = !text.isEmpty() ? text : "image".equals(type) ? I18n.t("Фото") : I18n.t("Голосовое сообщение");
         java.util.List<SwipeMessageLayout.Action> actions = new ArrayList<>();
         if (!id.isEmpty()) {
-            actions.add(new SwipeMessageLayout.Action(I18n.t("Ответить"), "↩", () -> { setReply(id, quote); focusComposer(); }));
-            actions.add(new SwipeMessageLayout.Action(I18n.t("Реакция"), "♡", () -> chooseMessageReaction(peer, id, quote)));
+            actions.add(new SwipeMessageLayout.Action(I18n.t("Ответить"), R.drawable.ic_reply, () -> { setReply(id, quote); focusComposer(); }));
+            actions.add(new SwipeMessageLayout.Action(I18n.t("Реакция"), R.drawable.ic_heart, () -> chooseMessageReaction(peer, id, quote)));
         }
-        if (!text.isEmpty()) actions.add(new SwipeMessageLayout.Action(I18n.t("Копировать"), "⧉", () -> copyToClipboard(text, I18n.t("Скопировано"))));
+        if (!text.isEmpty()) actions.add(new SwipeMessageLayout.Action(I18n.t("Копировать"), R.drawable.ic_copy, () -> copyToClipboard(text, I18n.t("Скопировано"))));
         if ((outgoing || contentRule(type) == null || permits(contentRule(type), peer))
                 && ("text".equals(type) || "image".equals(type) || "voice".equals(type)))
-            actions.add(new SwipeMessageLayout.Action(I18n.t("Переслать"), "➜", () -> forwardMessage(body)));
+            actions.add(new SwipeMessageLayout.Action(I18n.t("Переслать"), R.drawable.ic_forward, () -> forwardMessage(body)));
         String conversation = conversations.get(peer);
         if (!id.isEmpty() && !TextUtils.isEmpty(conversation)) {
-            if (outgoing && "text".equals(type)) actions.add(new SwipeMessageLayout.Action(I18n.t("Редактировать"), "✎", () -> editMessage(conversation, id, body)));
-            actions.add(new SwipeMessageLayout.Action(I18n.t("Удалить"), "×", () -> chooseMessageDeletion(conversation, id, outgoing)));
+            if (outgoing && "text".equals(type)) actions.add(new SwipeMessageLayout.Action(I18n.t("Редактировать"), R.drawable.ic_edit, () -> editMessage(conversation, id, body)));
+            actions.add(new SwipeMessageLayout.Action(I18n.t("Удалить"), R.drawable.ic_delete, () -> chooseMessageDeletion(conversation, id, outgoing)));
         }
         return actions;
     }
@@ -5176,13 +5232,30 @@ public final class MainActivity extends Activity implements Events.Listener {
         String selectable = parseContent(body).optString("id");
         if (!selectable.isEmpty()) {
             actions.add(Math.min(1, actions.size()),
-                    new SwipeMessageLayout.Action(I18n.t("Выбрать"), "✓", () -> toggleSelection(selectable, false)));
+                    new SwipeMessageLayout.Action(I18n.t("Выбрать"), R.drawable.ic_messenger_check, () -> toggleSelection(selectable, false)));
         }
         if (actions.isEmpty()) return;
-        String[] labels = new String[actions.size()];
-        for (int i = 0; i < actions.size(); i++) labels[i] = actions.get(i).label;
-        new AlertDialog.Builder(this).setTitle(I18n.t("Сообщение"))
-                .setItems(labels, (dialog, which) -> actions.get(which).run.run())
+        android.widget.ArrayAdapter<SwipeMessageLayout.Action> menu =
+                new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, actions) {
+                    @Override public View getView(int position, View recycled, ViewGroup parent) {
+                        TextView row = (TextView) super.getView(position, recycled, parent);
+                        SwipeMessageLayout.Action action = getItem(position);
+                        int color = action.icon == R.drawable.ic_delete
+                                ? ("light".equals(themeName()) ? 0xffb62932 : getColor(R.color.valanium_danger))
+                                : themeText();
+                        row.setText(action.label);
+                        row.setTextSize(15);
+                        row.setTextColor(color);
+                        row.setTypeface(getResources().getFont(R.font.inter_regular));
+                        Drawable icon = getDrawable(action.icon).mutate();
+                        icon.setTint(color);
+                        icon.setBounds(0, 0, dp(20), dp(20));
+                        row.setCompoundDrawablesRelative(icon, null, null, null);
+                        row.setCompoundDrawablePadding(dp(16));
+                        return row;
+                    }
+                };
+        new AlertDialog.Builder(this).setAdapter(menu, (dialog, which) -> actions.get(which).run.run())
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
@@ -5608,7 +5681,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             player.setDataSource(file.getAbsolutePath());
             player.prepare();
             activeVoiceButton = play;
-            play.setImageResource(android.R.drawable.ic_media_pause);
+            play.setImageResource(R.drawable.ic_pause);
             play.setContentDescription(getString(R.string.stop_clip));
 
             Runnable progress = new Runnable() {
@@ -6022,13 +6095,12 @@ public final class MainActivity extends Activity implements Events.Listener {
         card.setBackground(glass);
         card.setElevation(dp(14));
 
-        TextView icon = new TextView(this);
+        ImageView icon = new ImageView(this);
         boolean warning = text.toLowerCase(Locale.ROOT).matches(
                 ".*(ошиб|не удалось|недоступ|связ|подключ|сервер|огранич).*" );
-        icon.setText(warning ? "!" : "✓");
-        icon.setTextColor(warning ? getColor(R.color.valanium_danger) : accentColor());
-        icon.setTextSize(14);
-        icon.setGravity(Gravity.CENTER);
+        icon.setImageResource(warning ? R.drawable.ic_alert : R.drawable.ic_messenger_check);
+        icon.setImageTintList(ColorStateList.valueOf(warning ? getColor(R.color.valanium_danger) : accentColor()));
+        icon.setPadding(dp(5), dp(5), dp(5), dp(5));
         GradientDrawable iconGlass = new GradientDrawable();
         iconGlass.setColor(warning ? 0x1AF0736B : 0x1A75E0A7);
         iconGlass.setCornerRadius(dp(99));
@@ -6256,41 +6328,34 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     /** Спокойная заглушка вместо скрытого вложения. */
-    private View hiddenAttachment(String body, boolean outgoing, String peer, LinearLayout bubble) {
+    private View hiddenAttachment(String body, String peer, long timestamp, LinearLayout bubble) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
         TextView title = new TextView(this);
         title.setText(R.string.attachment_hidden);
         title.setTextColor(themeText());
-        title.setTextSize(12);
+        title.setTextSize(14);
+        title.setTypeface(getResources().getFont(R.font.inter_medium));
         wrap.addView(title);
 
         TextView why = new TextView(this);
         why.setText(R.string.attachment_hidden_why);
         why.setTextColor(mutedText());
-        why.setTextSize(10);
-        LinearLayout.LayoutParams whyParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        whyParams.topMargin = dp(4);
-        why.setLayoutParams(whyParams);
+        why.setTextSize(12);
+        why.setPadding(0, dp(4), 0, dp(6));
         wrap.addView(why);
 
         Button show = new Button(this, null, 0, R.style.Valanium_Button_Dark_Small);
         show.setText(R.string.show);
-        show.setTextSize(10);
-        LinearLayout.LayoutParams showParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
-        showParams.topMargin = dp(8);
-        show.setLayoutParams(showParams);
+        show.setTextSize(13);
+        show.setTextColor(themeText());
+        show.setBackground(pill("light".equals(themeName()) ? 0x10000000 : 0x19ffffff, 0));
+        show.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         show.setOnClickListener(v -> {
-            // Пересобираем тот же пузырь без проверки и подменяем им прежний.
-            View shown = buildBubble(body, outgoing, null);
-            ViewGroup parent = (ViewGroup) bubble.getParent();
-            if (shown != null && parent != null) {
-                int index = parent.indexOfChild(bubble);
-                parent.removeViewAt(index);
-                parent.addView(shown, index);
+            if (bubble.getParent() instanceof SwipeMessageLayout) {
+                View shown = buildBubble(body, false, peer, timestamp, true);
+                if (shown != null) ((SwipeMessageLayout) bubble.getParent()).replaceBubble(shown);
             }
         });
         wrap.addView(show);
@@ -6307,32 +6372,32 @@ public final class MainActivity extends Activity implements Events.Listener {
      * полный набор.
      */
     private static final String[][] PRIVACY_SPEC = {
-            {"#", I18n.t("Кто может обращаться")},
-            {"direct_messages", I18n.t("Личные сообщения"),
-             I18n.t("Кто может вам написать. Проверяет сервер: постороннему конверт не поставят в очередь вовсе."),
+            {"#", "Входящие сообщения"},
+            {"direct_messages", "Личные сообщения",
+             "Кто может вам писать",
              "everyone,approved,contacts,nobody"},
 
-            {"#", I18n.t("Что мне можно присылать")},
-            {"media", I18n.t("Фото и видео"),
-             I18n.t("Вложения от незнакомых не будут показаны и сохранены."), ""},
-            {"voice", I18n.t("Голосовые сообщения"), "", ""},
-            {"files", I18n.t("Файлы"), "", ""},
-            {"calls", I18n.t("Звонки"), I18n.t("Кто может проверять поддержку звонков. Звуковые вызовы ещё недоступны."), "everyone,approved,contacts,nobody"},
-            {"link_previews", I18n.t("Превью ссылок"),
-             I18n.t("Чтобы показать превью, надо сходить на чужой сайт, и он увидит, что ссылку открыли вы."),
+            {"#", "Вложения и звонки"},
+            {"media", "Фото и видео",
+             "Остальные вложения будут скрыты.", ""},
+            {"voice", "Голосовые сообщения", "", ""},
+            {"files", "Файлы", "", ""},
+            {"calls", "Звонки", "Кто может проверять доступность звонков", "everyone,approved,contacts,nobody"},
+            {"link_previews", "Превью ссылок",
+             "Для превью приложение открывает ссылку. Сайт видит запрос.",
              "everyone,contacts,nobody"},
 
-            {"#", I18n.t("Что видно обо мне")},
-            {"presence", I18n.t("Сейчас в сети"), "", "everyone,contacts,nobody"},
-            {"last_seen", I18n.t("Последняя активность"),
-             I18n.t("По времени появления восстанавливают распорядок дня."), "everyone,contacts,nobody"},
-            {"read_receipts", I18n.t("Отчёты о прочтении"),
-             I18n.t("Если выключить, собеседник видит «отправлено», но не «прочитано»."), "everyone,contacts,nobody"},
-            {"typing", I18n.t("Индикатор набора текста"), "", "everyone,contacts,nobody"},
-            {"voice_recording_hint", I18n.t("Показывать запись голосового"), "", "everyone,contacts,nobody"},
+            {"#", "Что видно обо мне"},
+            {"presence", "Сейчас в сети", "", "everyone,contacts,nobody"},
+            {"last_seen", "Последняя активность",
+             "Кто видит время последнего входа", "everyone,contacts,nobody"},
+            {"read_receipts", "Отчёты о прочтении",
+             "Кто видит, что вы прочитали сообщение", "everyone,contacts,nobody"},
+            {"typing", "Индикатор набора текста", "", "everyone,contacts,nobody"},
+            {"voice_recording_hint", "Показывать запись голосового", "", "everyone,contacts,nobody"},
 
-            {"#", I18n.t("Профиль и поиск")},
-            {"profile_avatar", I18n.t("Аватар"), "", "everyone,approved,contacts,nobody"},
+            {"#", "Профиль и поиск"},
+            {"profile_avatar", "Аватар", "", "everyone,approved,contacts,nobody"},
     };
 
     private static final String DEFAULT_SCOPES = "everyone,approved,contacts,nobody";
@@ -6413,7 +6478,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     /** Иконки разделов приватности — по порядку заголовков в {@link #PRIVACY_SPEC}. */
     private static final int[] PRIVACY_ICONS = {
-            R.drawable.ic_chat, R.drawable.ic_image, R.drawable.ic_lock, R.drawable.ic_person,
+            R.drawable.ic_messenger_chats, R.drawable.ic_messenger_photo, R.drawable.ic_messenger_lock, R.drawable.ic_messenger_person,
     };
 
     /**
@@ -6423,7 +6488,12 @@ public final class MainActivity extends Activity implements Events.Listener {
      * что и в настройках, попадает под палец и подписывается целиком.
      */
     private void renderPrivacySections() {
-        findViewById(R.id.privacy_maximize).setOnClickListener(v -> applyMaximumPrivacy());
+        findViewById(R.id.privacy_maximize).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.privacy_maximum_title)
+                .setMessage(R.string.privacy_maximum_hint)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.maximum_enable, (dialog, which) -> applyMaximumPrivacy())
+                .show());
         LinearLayout host = findViewById(R.id.privacy_sections);
         host.removeAllViews();
         int index = 0;
@@ -6434,9 +6504,9 @@ public final class MainActivity extends Activity implements Events.Listener {
                 View line = new View(this);
                 LinearLayout.LayoutParams lineParams =
                         new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-                lineParams.leftMargin = dp(50);
+                lineParams.setMarginStart(dp(48));
                 line.setLayoutParams(lineParams);
-                line.setBackgroundColor(getColor(R.color.valanium_line));
+                line.setBackgroundColor(dividerColor());
                 host.addView(line);
             }
 
@@ -6444,18 +6514,20 @@ public final class MainActivity extends Activity implements Events.Listener {
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(14), 0, dp(14), 0);
-            item.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+            item.setMinimumHeight(dp(50));
+            item.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
 
             ImageView icon = new ImageView(this);
             icon.setImageResource(PRIVACY_ICONS[Math.min(position, PRIVACY_ICONS.length - 1)]);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
-            iconParams.rightMargin = dp(14);
+            icon.setImageTintList(ColorStateList.valueOf(accentForLabel()));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+            iconParams.setMarginEnd(dp(14));
             icon.setLayoutParams(iconParams);
             item.addView(icon);
 
             TextView title = new TextView(this);
-            title.setText(row[1]);
+            title.setText(I18n.t(row[1]));
+            title.setTypeface(getResources().getFont(R.font.inter_regular));
             title.setTextColor(themeText());
             title.setTextSize(14);
             title.setLayoutParams(new LinearLayout.LayoutParams(
@@ -6505,7 +6577,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setBackgroundResource(R.drawable.card_flat);
-                card.setPadding(dp(14), dp(4), dp(14), dp(4));
+                card.setPadding(0, dp(4), 0, dp(4));
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 params.topMargin = dp(12);
@@ -6515,6 +6587,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             }
             if (card != null) card.addView(privacyRow(row));
         }
+        applyPanelStyle(privacyGroups, dividerColor());
     }
 
     private View privacyRow(String[] spec) {
@@ -6522,75 +6595,32 @@ public final class MainActivity extends Activity implements Events.Listener {
         JSONObject rule = privacy.optJSONObject(key);
         if (rule == null) return new View(this);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(12));
-
-        TextView label = new TextView(this);
-        label.setText(spec[1]);
-        label.setTextColor(themeText());
-        label.setTextSize(13);
-        row.addView(label);
-
-        if (!spec[2].isEmpty()) {
-            TextView hint = new TextView(this);
-            hint.setText(spec[2]);
-            hint.setTextColor(mutedText());
-            hint.setTextSize(10);
-            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            hintParams.topMargin = dp(3);
-            hint.setLayoutParams(hintParams);
-            row.addView(hint);
-        }
-
-        String[] scopes = (spec[3].isEmpty() ? DEFAULT_SCOPES : spec[3]).split(",");
-        LinearLayout segment = new LinearLayout(this);
-        segment.setOrientation(LinearLayout.HORIZONTAL);
-        // Дорожка: рамка одна на весь ряд, а не вокруг каждого круга.
-        segment.setBackgroundResource(R.drawable.segment_track);
-        segment.setPadding(dp(3), dp(3), dp(3), dp(3));
-        LinearLayout.LayoutParams segmentParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
-        segmentParams.topMargin = dp(9);
-        segment.setLayoutParams(segmentParams);
-
+        String title = I18n.t(spec[1]);
         String current = rule.optString("scope");
-        for (String scope : scopes) {
-            Button choice = new Button(this, null, 0, R.style.Valanium_Segment);
-            choice.setText(scopeLabel(scope));
-            markActive(choice, scope.equals(current), R.drawable.chip_active, R.drawable.chip_idle);
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-            if (segment.getChildCount() > 0) params.leftMargin = dp(2);
-            choice.setLayoutParams(params);
-            choice.setOnClickListener(v -> setScope(key, scope));
-            segment.addView(choice);
-        }
-        row.addView(segment);
+        String[] scopes = (spec[3].isEmpty() ? DEFAULT_SCOPES : spec[3]).split(",");
+        String[] choices = new String[scopes.length];
+        for (int i = 0; i < scopes.length; i++) choices[i] = scopeLabel(scopes[i]);
 
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams footParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        footParams.topMargin = dp(7);
-        foot.setLayoutParams(footParams);
-
-        TextView counts = new TextView(this);
-        counts.setText(exceptionSummary(rule));
-        counts.setTextColor(dimText());
-        counts.setTextSize(9);
-        counts.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        foot.addView(counts);
-
-        Button exceptions = new Button(this, null, 0, R.style.Valanium_Segment);
-        exceptions.setText(R.string.exceptions);
-        exceptions.setOnClickListener(v -> showExceptions(key, spec[1]));
-        foot.addView(exceptions);
-        row.addView(foot);
-
+        View row = getLayoutInflater().inflate(R.layout.privacy_rule, privacyGroups, false);
+        ((TextView) row.findViewById(R.id.rule_title)).setText(title);
+        TextView value = row.findViewById(R.id.rule_scope);
+        String summary = exceptionSummary(rule);
+        value.setText(summary.equals(getString(R.string.exceptions_none))
+                ? scopeLabel(current) : scopeLabel(current) + " · " + summary);
+        TextView hint = row.findViewById(R.id.rule_hint);
+        hint.setVisibility(spec[2].isEmpty() ? View.GONE : View.VISIBLE);
+        hint.setText(I18n.t(spec[2]));
+        applyThemeText(row);
+        value.setTextColor(accentForLabel());
+        row.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setSingleChoiceItems(choices, java.util.Arrays.asList(scopes).indexOf(current), (dialog, index) -> {
+                    dialog.dismiss();
+                    if (!scopes[index].equals(current)) setScope(key, scopes[index]);
+                })
+                .setNeutralButton(R.string.exceptions, (dialog, which) -> showExceptions(key, title))
+                .setNegativeButton(R.string.cancel, null)
+                .show());
         return row;
     }
 

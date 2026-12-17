@@ -50,7 +50,7 @@
             android:scrollbars="none"
             android:stackFromBottom="true"
             android:transcriptMode="normal" />
-        <Button android:id="@+id/scroll_to_bottom" style="@style/Valanium.Button.IconCircle" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="end|bottom" android:layout_marginEnd="8dp" android:layout_marginBottom="12dp" android:contentDescription="@string/scroll_to_new" android:elevation="10dp" android:text="↓" android:textSize="22sp" android:visibility="gone" />
+        <ImageButton android:id="@+id/scroll_to_bottom" android:background="@drawable/circle_glass" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="end|bottom" android:layout_marginEnd="8dp" android:layout_marginBottom="12dp" android:contentDescription="@string/scroll_to_new" android:elevation="10dp" android:src="@drawable/ic_messenger_back" android:rotation="-90" android:padding="13dp" android:visibility="gone" />
     </FrameLayout>
 
     <TextView style="@style/Valanium.Micro" android:gravity="center" android:text="@string/e2e_note" android:visibility="gone" />
@@ -69,7 +69,7 @@
 
     <LinearLayout android:id="@+id/composer_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/composer_pill" android:gravity="center_vertical" android:orientation="horizontal" android:padding="4dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-        <EditText android:id="@+id/composer" android:layout_width="match_parent" android:layout_height="wrap_content" android:autofillHints="" android:background="@null" android:fontFamily="@font/inter_regular" android:hint="@string/secure_message_hint" android:inputType="textMultiLine|textCapSentences" android:maxLines="4" android:minHeight="46dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:textColor="@color/valanium_white" android:textColorHint="@color/valanium_dim" android:textSize="15sp" />
+        <EditText android:id="@+id/composer" android:layout_width="match_parent" android:layout_height="wrap_content" android:autofillHints="" android:background="@null" android:fontFamily="@font/inter_regular" android:hint="@string/secure_message_hint" android:inputType="textMultiLine|textCapSentences" android:maxLines="4" android:minHeight="46dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:textColor="@color/valanium_white" android:textColorHint="@color/valanium_dim" android:textSize="14sp" />
         <TextView android:id="@+id/composer_calculation" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingBottom="6dp" android:textColor="@color/valanium_muted" android:textSize="14sp" android:accessibilityLiveRegion="polite" android:visibility="gone" />
         </LinearLayout>
         <ImageButton android:id="@+id/record_voice" style="@style/Valanium.Icon.Composer"

@@ -35,7 +35,7 @@
     <string name="chat_code_waiting">after sign-in</string>
     <string name="chat_code_unavailable">Your chat code will appear after sign-in</string>
     <string name="chat_code_copied">Chat code copied</string>
-    <string name="chat_code_label">Code to start a chat</string>
+    <string name="chat_code_label">Chat code</string>
     <string name="chat_code_hint">Share this short code with someone who wants to add you.</string>
     <string name="fingerprint_label">Identity fingerprint</string>
     <string name="fingerprint_hint">This verifies the account key; it is not a code for adding contacts. Compare it over another trusted channel.</string>
@@ -44,8 +44,8 @@
     <string name="settings">Settings</string>
     <string name="settings_hint">Interface sizes are saved only on this device.</string>
     <string name="settings_local">Settings are not sent to the server.</string>
-    <string name="transport_title">Connection</string>
-    <string name="transport_hint">Choose a connection route. Relay connects through an intermediate node. Onion uses built-in Tor; Orbot is not required.</string>
+    <string name="transport_title">Route</string>
+    <string name="transport_hint">Onion uses built-in Tor.</string>
     <string name="transport_auto_title">Auto</string>
     <string name="transport_auto_hint">Relay through an available node, with Onion as fallback</string>
     <string name="transport_basic_title">Relay</string>
@@ -59,7 +59,7 @@
     <string name="transport_basic">Basic Valanium · one relay → main</string>
     <string name="transport_multihop">Multi-hop Valanium · relay → relay → main</string>
     <string name="transport_onion">Onion · Tor → onion relay → main</string>
-    <string name="transport_onion_hint">Tor is built into the app; Orbot is not required. You can also run your own SOCKS5 proxy on 127.0.0.1:9050. The .onion name is never sent to the system DNS resolver.</string>
+    <string name="transport_onion_hint">For Orbot, use SOCKS5 on 127.0.0.1:9050. The .onion address stays out of system DNS.</string>
     <!--
       Сообщения прогрева. Первая цепь строится около минуты, и молчание всё
       это время читается как поломка: человек решает, что приложение зависло,
@@ -78,25 +78,21 @@
     <string name="route_main">Main</string>
     <string name="large_text">Large message text</string>
     <string name="compact_messages">Compact messages</string>
-    <string name="compact_messages_hint">Reduce spacing inside and between message bubbles</string>
     <string name="dialogs_label">Conversations</string>
     <string name="open_my_profile">My profile · avatar, code and security</string>
     <string name="my_profile">My profile</string>
     <string name="account_profile">Valanium profile</string>
     <string name="avatar_server_hint">Your avatar is stored in your server profile</string>
     <string name="appearance">Appearance</string>
-    <string name="message_text_size">Message text size</string>
-    <string name="message_text_size_hint">Applies immediately to all conversations</string>
+    <string name="message_text_size">Text size</string>
     <string name="message_width">Message width</string>
-    <string name="message_width_hint">Maximum width of chat bubbles</string>
     <string name="preview_in">I will be there in 10 minutes.</string>
     <string name="preview_out">All right, see you</string>
     <string name="e2e_note">E2E · messages are encrypted on your device</string>
     <string name="verify_peer">Verify your contact key</string>
     <string name="profile_avatar_open">Open profile picture</string>
-    <string name="avatar_tap_hint">Tap the avatar to open the picture</string>
     <string name="settings_account_group">Account</string>
-    <string name="settings_interface_group">Interface</string>
+    <string name="settings_interface_group">App</string>
     <string name="settings_device_group">Device and network</string>
     <string name="connection_title">Connection</string>
     <string name="connection_device_route">%1$s  →  %2$s</string>
@@ -127,7 +123,7 @@
     <string name="tor_node_local">Local start of the circuit</string>
     <string name="node_address_hidden">Network address hidden</string>
     <string name="tor_node_waiting_detail">Connect through Onion and refresh the details</string>
-    <string name="tor_circuit_privacy_hint">Only node roles are shown. IP addresses are hidden; countries are not looked up and no external GeoIP requests are made.</string>
+    <string name="tor_circuit_privacy_hint">Only node roles are shown. IPs stay hidden and no location lookup is made.</string>
     <string name="refresh_details">Refresh details</string>
     <string name="protection_title">Security</string>
     <string name="close">Close</string>
@@ -174,12 +170,12 @@
     <!-- Восстановление доступа -->
     <string name="recover_open">Already have an account? Restore access</string>
     <string name="recover_title">Restore access</string>
-    <string name="recover_hint">Your identity and the ability to contact previous conversations will return. Your old messages will not: even the server cannot decrypt them.</string>
+    <string name="recover_hint">Restore your account and device list. Chat history stays in the original database.</string>
     <string name="recover_by_code">With a code</string>
 
-    <string name="recover_code_mode_hint">Enter all 24 seed words in the original order. The phrase is processed locally.</string>
+    <string name="recover_code_mode_hint">Enter the 24 words in their original order.</string>
 
-    <string name="recover_local_note">Your identity and device list will be restored. Message history remains in the previous encrypted database.</string>
+    <string name="recover_local_note">Your phrase is checked on this device.</string>
     <string name="recover_code_hint">24-word seed phrase</string>
 
     <string name="recover_action">Restore</string>
@@ -190,7 +186,7 @@
     <!-- Настройки восстановления -->
     <string name="recovery_section">Recovery</string>
     <string name="recovery_code_title">Recovery phrase</string>
-    <string name="recovery_code_hint">These twenty-four words give full access to your account. Write them on paper and keep them away from your phone. Never store them in chats, screenshots or the cloud.</string>
+    <string name="recovery_code_hint">These 24 words grant access to your account. Write them on paper. Never share them or save them in screenshots or cloud storage.</string>
     <string name="recovery_code_show">Show phrase</string>
     <string name="recovery_code_hide">Hide</string>
     <string name="recovery_code_copy">Copy</string>
@@ -221,14 +217,13 @@
 
     <!-- Оформление -->
     <string name="theme">Theme</string>
-    <string name="theme_hint">App background</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_black">Black</string>
     <string name="theme_light">Light</string>
     <string name="corner_radius">Interface corner radius</string>
     <string name="bubble_radius">Message corner radius</string>
     <string name="app_lock">App lock</string>
-    <string name="app_lock_hint">Require a fingerprint or device passcode before opening conversations. The app continues receiving messages in the background.</string>
+    <string name="app_lock_hint">Require biometrics or device passcode. Messages still arrive in the background.</string>
     <string name="app_lock_needs_credential">First set up a system screen lock so your identity can be verified</string>
     <string name="app_lock_failed">Could not enable app lock</string>
     <string name="unlock">Unlock</string>
@@ -239,7 +234,7 @@
     <string name="app_lock_1m">1 minute</string>
     <string name="app_lock_5m">5 minutes</string>
     <string name="screen_privacy">Screen privacy</string>
-    <string name="screen_privacy_hint">Blocks screenshots and hides content in recent apps. Disable it to show or record the interface: content will become visible to other apps and system previews.</string>
+    <string name="screen_privacy_hint">Block screenshots and recording. Hide chats in recent apps.</string>
     <string name="screen_privacy_disable_title">Allow screenshots?</string>
     <string name="screen_privacy_disable_message">Conversations and profiles will be visible in screenshots, screen recordings and recent apps.</string>
     <string name="screen_privacy_disable_action">Allow</string>
@@ -247,14 +242,13 @@
     <string name="app_lock_disable_message">Conversations will open without identity verification when you return to the app.</string>
     <string name="app_lock_disable_action">Disable</string>
     <string name="square_avatars">Square avatars</string>
-    <string name="square_avatars_hint">Avatar shape throughout the app</string>
     <string name="settings_reset">Reset appearance</string>
     <string name="settings_reset_done">Appearance reset</string>
     <string name="sections">Sections</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_open">Privacy</string>
     <string name="invites_open">Invitations</string>
-    <string name="privacy_intro">Each rule has a base audience and individual exceptions. Explicit blocks take priority, followed by explicit permissions and then the base audience.</string>
+    <string name="privacy_intro">Exceptions override the general rule. Blocks always take priority.</string>
     <string name="exceptions">Exceptions</string>
     <string name="exceptions_none">No exceptions</string>
 
@@ -272,7 +266,7 @@
     <string name="send_request">Send request</string>
     <string name="search_miss">Chat code not found. Check it with your contact.</string>
     <string name="attachment_hidden">Attachment hidden</string>
-    <string name="attachment_hidden_why">Your privacy rules hide this type of attachment from this contact.</string>
+    <string name="attachment_hidden_why">Hidden by your privacy settings.</string>
     <string name="show">Show</string>
     <string name="always">Always</string>
     <string name="by_scope">By audience</string>
@@ -291,20 +285,19 @@
     <string name="verify_keys">Verify keys</string>
     <string name="open_peer">Contact profile</string>
     <string name="typing">typing…</string>
-    <string name="chat_settings">Chat and messages</string>
-    <string name="data_section">Data</string>
+    <string name="chat_settings">Messages</string>
+    <string name="data_section">Storage</string>
     <string name="reset_appearance">Reset appearance</string>
     <string name="section_later">This section will be available in a future update</string>
     <string name="search_hint">Search chats or enter an OBS-… code</string>
     <string name="copy_code">Copy chat code</string>
     <string name="open_settings_label">Settings</string>
     <string name="nothing_found">Nothing found</string>
-    <string name="privacy_sections_hint">Rules are grouped into sections to keep privacy settings easy to navigate.</string>
     <string name="search_found">Found in the directory · tap to write</string>
     <string name="search_known">Already in your list · tap to open</string>
     <string name="search_whole_name">Search requires the full name: the server stores fingerprints, not names.</string>
     <string name="wallpaper">Chat wallpaper</string>
-    <string name="wallpaper_hint">Rendered on your device using theme colors. Neither an image nor your choice is sent anywhere.</string>
+    <string name="wallpaper_hint">Wallpaper is local to this device.</string>
     <string name="wallpaper_intensity">Intensity</string>
     <string name="wallpaper_none">None</string>
     <string name="wallpaper_aurora">Aurora</string>
@@ -315,20 +308,20 @@
 
     <string name="security_section">Security and sign-in</string>
     <string name="revoke_devices_title">Other devices</string>
-    <string name="revoke_devices_hint">Disconnect all other devices and permanently block their old keys. This device will remain connected.</string>
+    <string name="revoke_devices_hint">This phone will stay signed in. All other device keys will be permanently blocked.</string>
     <string name="revoke_devices_action">Disconnect others</string>
     <string name="revoke_devices_confirm">Disconnect all other devices? They will need to be added as new devices.</string>
     <string name="revoke_devices_done">Other devices disconnected: %1$d</string>
     <string name="admin_section">Administration</string>
     <string name="emblem_label">Emblem</string>
     <string name="profile_color_label">Profile color</string>
-    <string name="profile_local_note">People you chat with can see your avatar. Your fingerprint and device address are not shared automatically.</string>
+    <string name="profile_local_note">Your contacts see your avatar. Your fingerprint and device address stay on this phone.</string>
     <string name="enter_sends">Send with Enter</string>
-    <string name="enter_sends_hint">Otherwise Enter starts a new line; use the button to send</string>
+    <string name="enter_sends_hint">When off, Enter starts a new line.</string>
     <string name="confirm_delete">Confirm before deleting</string>
     <string name="confirm_delete_hint">Message deletion cannot be undone</string>
-    <string name="voice_autoplay">Play voice messages consecutively</string>
-    <string name="voice_autoplay_hint">The next message starts when the current one ends</string>
+    <string name="voice_autoplay">Continuous playback</string>
+    <string name="voice_autoplay_hint">Play the next voice message automatically.</string>
     <string name="data_usage">Storage usage</string>
     <string name="data_cache">Temporary files</string>
     <string name="data_cache_hint">Recorded voice messages and selected photos that have already been sent</string>
@@ -336,7 +329,7 @@
     <string name="data_chats">Conversations on this device</string>
     <string name="data_chats_hint">Erase the history of all conversations on this device. Your contacts keep their copies.</string>
     <string name="data_clear_chats">Erase all conversations</string>
-    <string name="data_note">The database is encrypted. Erased messages cannot be restored.</string>
+    <string name="data_note">Deleted messages cannot be recovered.</string>
     <string name="admin_counts">Server counters</string>
     <string name="admin_refresh">Refresh</string>
     <string name="admin_block">Server access</string>
@@ -419,8 +412,8 @@
     <string name="channel_close_hint">The channel, all posts and subscriptions will be removed. This cannot be undone.</string>
     <string name="channel_closed">Channel closed</string>
     <string name="hop_title">Second Multi-hop node</string>
-    <string name="hop_hint">The node that talks to the main server. Cloudflare chooses the first entry node. Names match those on the network status page.</string>
-    <string name="hop_note">A fixed node keeps the same path; Auto selects it for you. A fixed route is more predictable to the entry node and offers less route diversity.</string>
+    <string name="hop_hint">Cloudflare selects the first node. Choose the second node here.</string>
+    <string name="hop_note">Auto rotates nodes. A fixed route is easier to track.</string>
     <string name="hop_auto">Auto</string>
     <string name="hop_switched">Second node: %1$s</string>
     <string name="hop_switched_auto">The second node is selected automatically</string>
@@ -436,17 +429,17 @@
     <string name="notification_content_text">Text</string>
     <string name="notification_content_both">Sender and text</string>
     <string name="notification_sender_label">Sender</string>
-    <string name="privacy_apply_account">Apply to this account</string>
+    <string name="privacy_apply_account">Review and enable</string>
     <string name="privacy_maximum_title">Maximum privacy</string>
-    <string name="privacy_maximum_hint">Onion, hidden name lookup and messages from approved contacts. Online status, read receipts, typing indicators and link previews are disabled. Allow exceptions are reset; blocks are preserved. Previously disclosed information cannot be revoked.</string>
-    <string name="privacy_offline_hint">Rules are saved offline. Server lookup and access settings update after connecting. You can then change each rule separately.</string>
+    <string name="privacy_maximum_hint">Use Onion and only accept messages from approved people. Disable name lookup, online status, read receipts, typing indicators and link previews.\n\nAllowed exceptions will be reset. Blocks stay in place. Previously shared information cannot be recalled.</string>
+    <string name="privacy_offline_hint">Offline changes sync with the server when you reconnect.</string>
     <string name="security_section_title">Security</string>
     <string name="display_name_title">Display name</string>
     <string name="contact_alias_title">Local contact name</string>
     <string name="display_name_hint">Visibility follows the profile-name privacy setting. Not searchable. The name does not verify identity.</string>
     <string name="contact_alias_hint">Only visible on this device. Leave empty to use the profile name.</string>
     <string name="app_password">App password</string>
-    <string name="app_password_hint">The database key is locked by your own password instead of the system. Without it even the app cannot open your messages. A forgotten password cannot be recovered.</string>
+    <string name="app_password_hint">Your password protects the chat database. If you forget it, your messages cannot be recovered.</string>
     <string name="app_password_on">On. The password is asked at launch and after 30 seconds in the background. The system lock is not used.</string>
     <string name="app_password_set">Set an app password</string>
     <string name="app_password_off">Turn off the app password</string>
@@ -461,4 +454,16 @@
     <string name="go_back">Back</string>
     <string name="play_clip">Play</string>
     <string name="stop_clip">Stop</string>
+    <string name="view_profile">View profile</string>
+    <string name="share_account">Share profile</string>
+    <string name="check_version">Check for updates</string>
+    <string name="sign_out_action">Sign out</string>
+    <string name="network_details">Network details</string>
+    <string name="diagnostics_action">Delivery delays</string>
+    <string name="reconnect_action">Reconnect</string>
+    <string name="background_delivery_title">Background delivery</string>
+    <string name="maximum_summary">Hide activity and only accept messages from approved people.</string>
+    <string name="maximum_enable">Enable</string>
+    <string name="settings_messages_group">Message style</string>
+    <string name="settings_layout_group">Interface</string>
 </resources>

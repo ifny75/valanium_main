@@ -162,7 +162,7 @@
     </style>
 
     <style name="Valanium.Preview" parent="Valanium.Card">
-        <item name="android:minHeight">190dp</item>
+        <item name="android:minHeight">100dp</item>
     </style>
 
     <style name="Valanium.Input" parent="">
@@ -382,7 +382,10 @@
     -->
     <style name="Valanium.Row" parent="">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:focusable">true</item>
         <item name="android:background">?android:attr/selectableItemBackground</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
@@ -391,8 +394,8 @@
     </style>
 
     <style name="Valanium.Row.Icon" parent="">
-        <item name="android:layout_width">22dp</item>
-        <item name="android:layout_height">22dp</item>
+        <item name="android:layout_width">20dp</item>
+        <item name="android:layout_height">20dp</item>
         <item name="android:layout_marginEnd">14dp</item>
         <item name="android:tint">@color/valanium_icon</item>
     </style>
@@ -403,7 +406,7 @@
         <item name="android:layout_weight">1</item>
         <item name="android:fontFamily">@font/inter_regular</item>
         <item name="android:textColor">@color/valanium_white</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <style name="Valanium.Row.Value" parent="">
@@ -500,4 +503,25 @@
     </style>
     <style name="Valanium.Dialog.Title.Light" parent="Valanium.Dialog.Title"><item name="android:textColor">#FF101010</item></style>
     <style name="Valanium.Dialog.Button.Light" parent="Valanium.Dialog.Button"><item name="android:textColor">#FF101010</item></style>
+
+    <style name="Valanium.SettingsGroup" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/card_flat</item>
+    </style>
+    <style name="Valanium.Row.End" parent="">
+        <item name="android:layout_width">16dp</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:alpha">0.65</item>
+        <item name="android:src">@drawable/ic_chevron</item>
+    </style>
+    <style name="Valanium.Row.Divider" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginStart">48dp</item>
+        <item name="android:background">@color/valanium_line</item>
+    </style>
 </resources>

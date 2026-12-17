@@ -106,10 +106,10 @@ final class CallUi {
    activity.getSystemService(android.app.NotificationManager.class).cancel(CallAudioService.ALERT);
    if(ringtone==null)try{ringtone=android.media.RingtoneManager.getRingtone(activity,android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE));if(android.os.Build.VERSION.SDK_INT>=28)ringtone.setLooping(true);ringtone.play();}catch(Exception ignored){}
    addControl(row,control(R.drawable.ic_call_end,"Отклонить",DANGER,()->{send("call_reject");close();}));
-   addControl(row,control(R.drawable.ic_call,"Принять",ACCEPT,()->{String chosen=id;permit(()->{if(!chosen.equals(id)||!"incoming".equals(state))return;try{host.begin(chosen,true);send("call_accept");}catch(Exception e){error();}});}));
+   addControl(row,control(R.drawable.ic_messenger_phone,"Принять",ACCEPT,()->{String chosen=id;permit(()->{if(!chosen.equals(id)||!"incoming".equals(state))return;try{host.begin(chosen,true);send("call_accept");}catch(Exception e){error();}});}));
   }else if(java.util.List.of("ringing","connecting","active").contains(state)){
    boolean muted=CallAudioService.isMuted(),speaker=CallAudioService.isSpeaker();
-   addControl(row,control(muted?R.drawable.ic_mic_off:R.drawable.ic_mic,muted?"Микрофон выключен":"Микрофон",muted?ACTIVE:NORMAL,()->{boolean next=!CallAudioService.isMuted();CallAudioService.mute(next);try{host.send(new JSONObject().put("type","call_mute").put("call_id",id).put("muted",next));}catch(Exception ignored){}paint();}));
+   addControl(row,control(muted?R.drawable.ic_mic_off:R.drawable.ic_messenger_mic,muted?"Микрофон выключен":"Микрофон",muted?ACTIVE:NORMAL,()->{boolean next=!CallAudioService.isMuted();CallAudioService.mute(next);try{host.send(new JSONObject().put("type","call_mute").put("call_id",id).put("muted",next));}catch(Exception ignored){}paint();}));
    addControl(row,control(R.drawable.ic_call_end,"Завершить",DANGER,()->{send("call_end");close();}));
    addControl(row,control(R.drawable.ic_speaker,"Динамик",speaker?ACTIVE:NORMAL,()->{CallAudioService.speaker(!CallAudioService.isSpeaker());paint();}));
   }else{

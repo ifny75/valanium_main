@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Valanium.Row" android:paddingVertical="12dp">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:id="@+id/rule_title" style="@style/Valanium.SettingTitle" />
+        <TextView android:id="@+id/rule_hint" style="@style/Valanium.Micro" android:layout_marginTop="3dp" />
+        <TextView android:id="@+id/rule_scope" style="@style/Valanium.Muted"
+            android:layout_marginTop="4dp" android:textSize="13sp" />
+    </LinearLayout>
+    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+</LinearLayout>

@@ -35,7 +35,7 @@
     <string name="chat_code_waiting">после входа</string>
     <string name="chat_code_unavailable">Код для чата появится после входа</string>
     <string name="chat_code_copied">Код для чата скопирован</string>
-    <string name="chat_code_label">Код для начала чата</string>
+    <string name="chat_code_label">Код для чата</string>
     <string name="chat_code_hint">Передайте этот короткий код человеку, который хочет добавить вас.</string>
     <string name="fingerprint_label">Отпечаток личности</string>
     <string name="fingerprint_hint">Это криптографическая проверка ключа аккаунта, а не код для добавления. Сверяйте его по другому каналу.</string>
@@ -44,8 +44,8 @@
     <string name="settings">Настройки</string>
     <string name="settings_hint">Размеры интерфейса сохраняются только на этом телефоне.</string>
     <string name="settings_local">Настройки не отправляются на сервер.</string>
-    <string name="transport_title">Подключение</string>
-    <string name="transport_hint">Выберите маршрут подключения. Relay идёт через hop1 или hop3 к main. Onion использует встроенный Tor; отдельный Orbot не требуется.</string>
+    <string name="transport_title">Маршрут</string>
+    <string name="transport_hint">Для Onion уже встроен Tor.</string>
     <string name="transport_auto_title">Auto</string>
     <string name="transport_auto_hint">Relay через рабочий узел, при сбое — Onion</string>
     <string name="transport_basic_title">Relay</string>
@@ -59,7 +59,7 @@
     <string name="transport_basic">Basic Valanium · один relay → main</string>
     <string name="transport_multihop">Multi-hop Valanium · relay → relay → main</string>
     <string name="transport_onion">Onion · Tor → onion relay → main</string>
-    <string name="transport_onion_hint">Tor встроен в приложение — Orbot не нужен. Можно и свой: запустите Orbot с SOCKS5 на 127.0.0.1:9050, и Onion пойдёт через него. Имя .onion системному DNS не достаётся.</string>
+    <string name="transport_onion_hint">Для Orbot используйте SOCKS5 на 127.0.0.1:9050. Адрес .onion не передаётся системному DNS.</string>
     <!--
       Сообщения прогрева. Первая цепь строится около минуты, и молчание всё
       это время читается как поломка: человек решает, что приложение зависло,
@@ -78,25 +78,21 @@
     <string name="route_main">Main</string>
     <string name="large_text">Крупный текст сообщений</string>
     <string name="compact_messages">Компактные сообщения</string>
-    <string name="compact_messages_hint">Уменьшает внутренние и внешние отступы пузырей</string>
     <string name="dialogs_label">Диалоги</string>
     <string name="open_my_profile">Мой профиль · аватар, код и безопасность</string>
     <string name="my_profile">Мой профиль</string>
     <string name="account_profile">Профиль Valanium</string>
     <string name="avatar_server_hint">Аватар хранится в вашем серверном профиле</string>
     <string name="appearance">Оформление</string>
-    <string name="message_text_size">Размер текста сообщений</string>
-    <string name="message_text_size_hint">Применяется сразу ко всей переписке</string>
+    <string name="message_text_size">Размер текста</string>
     <string name="message_width">Ширина сообщений</string>
-    <string name="message_width_hint">Максимальная ширина пузырей в чате</string>
     <string name="preview_in">Буду через 10 минут.</string>
     <string name="preview_out">Хорошо, жду</string>
     <string name="e2e_note">E2E · сообщения шифруются на устройстве</string>
     <string name="verify_peer">Проверить ключ собеседника</string>
     <string name="profile_avatar_open">Открыть аватар профиля</string>
-    <string name="avatar_tap_hint">Нажмите на аватар, чтобы открыть фото</string>
     <string name="settings_account_group">Аккаунт</string>
-    <string name="settings_interface_group">Интерфейс</string>
+    <string name="settings_interface_group">Приложение</string>
     <string name="settings_device_group">Устройство и сеть</string>
     <string name="connection_title">Подключение</string>
     <string name="connection_device_route">%1$s  →  %2$s</string>
@@ -127,7 +123,7 @@
     <string name="tor_node_local">Локальное начало цепочки</string>
     <string name="node_address_hidden">Сетевой адрес скрыт</string>
     <string name="tor_node_waiting_detail">Подключитесь через Onion и обновите сведения</string>
-    <string name="tor_circuit_privacy_hint">Показываются только роли узлов. IP-адреса скрыты; страны не определяются, внешние GeoIP-запросы не выполняются.</string>
+    <string name="tor_circuit_privacy_hint">Видны только роли узлов. IP скрыты, местоположение не запрашивается.</string>
     <string name="refresh_details">Обновить сведения</string>
     <string name="protection_title">Безопасность</string>
     <string name="close">Закрыть</string>
@@ -174,12 +170,12 @@
     <!-- Восстановление доступа -->
     <string name="recover_open">Уже есть аккаунт — восстановить доступ</string>
     <string name="recover_title">Вернуть доступ</string>
-    <string name="recover_hint">Вернётся личность и возможность писать прежним собеседникам. Переписка не вернётся: старые сообщения защищены так, что их не прочитает даже сервер.</string>
+    <string name="recover_hint">Вы вернёте доступ к аккаунту и списку устройств. История чатов останется в прежней базе.</string>
     <string name="recover_by_code">По коду</string>
 
-    <string name="recover_code_mode_hint">Введите все 24 слова сид-фразы в исходном порядке. Фраза обрабатывается локально.</string>
+    <string name="recover_code_mode_hint">Введите 24 слова в исходном порядке.</string>
 
-    <string name="recover_local_note">Восстановится личность и список устройств. История сообщений остаётся в прежней зашифрованной базе.</string>
+    <string name="recover_local_note">Фраза проверяется на этом устройстве.</string>
     <string name="recover_code_hint">24 слова сид-фразы</string>
 
     <string name="recover_action">Восстановить</string>
@@ -190,7 +186,7 @@
     <!-- Настройки восстановления -->
     <string name="recovery_section">Восстановление</string>
     <string name="recovery_code_title">Фраза восстановления</string>
-    <string name="recovery_code_hint">Двадцать четыре слова, равносильны аккаунту. Запишите на бумагу и держите отдельно от телефона. В переписку, скриншот и облако — нельзя.</string>
+    <string name="recovery_code_hint">Эти 24 слова дают доступ к аккаунту. Запишите их на бумаге. Не делитесь ими и не храните в облаке или на скриншотах.</string>
     <string name="recovery_code_show">Показать фразу</string>
     <string name="recovery_code_hide">Скрыть</string>
     <string name="recovery_code_copy">Скопировать</string>
@@ -221,14 +217,13 @@
 
     <!-- Оформление -->
     <string name="theme">Тема</string>
-    <string name="theme_hint">Общий фон приложения</string>
     <string name="theme_dark">Тёмная</string>
-    <string name="theme_black">Black</string>
+    <string name="theme_black">Чёрная</string>
     <string name="theme_light">Светлая</string>
     <string name="corner_radius">Скругление интерфейса</string>
     <string name="bubble_radius">Скругление сообщений</string>
     <string name="app_lock">Блокировка входа</string>
-    <string name="app_lock_hint">Спрашивать отпечаток или код разблокировки, прежде чем открыть переписку. Уже открытое приложение продолжает принимать сообщения в фоне</string>
+    <string name="app_lock_hint">Запрашивать биометрию или код устройства при входе. Сообщения будут приходить в фоне.</string>
     <string name="app_lock_needs_credential">Сначала настройте блокировку экрана в системе — иначе подтверждать нечем</string>
     <string name="app_lock_failed">Не удалось включить замок</string>
     <string name="unlock">Разблокировать</string>
@@ -238,8 +233,8 @@
     <string name="app_lock_30s">30 секунд</string>
     <string name="app_lock_1m">1 минуту</string>
     <string name="app_lock_5m">5 минут</string>
-    <string name="screen_privacy">Скрытие экрана</string>
-    <string name="screen_privacy_hint">Запрещает скриншоты и скрывает содержимое в списке недавних. Выключите, если хотите показать или записать интерфейс: данные станут видны другим приложениям и в превью системы.</string>
+    <string name="screen_privacy">Защита экрана</string>
+    <string name="screen_privacy_hint">Блокировать снимки и запись экрана. Скрывать чаты в недавних приложениях.</string>
     <string name="screen_privacy_disable_title">Разрешить снимки экрана?</string>
     <string name="screen_privacy_disable_message">Переписка и профили будут видны на скриншотах, в записи экрана и в карточке недавних приложений.</string>
     <string name="screen_privacy_disable_action">Разрешить</string>
@@ -247,14 +242,13 @@
     <string name="app_lock_disable_message">После выхода из приложения переписка будет открываться без подтверждения личности.</string>
     <string name="app_lock_disable_action">Выключить</string>
     <string name="square_avatars">Квадратные аватары</string>
-    <string name="square_avatars_hint">Форма аватаров во всём приложении</string>
     <string name="settings_reset">Сбросить оформление</string>
     <string name="settings_reset_done">Оформление сброшено</string>
     <string name="sections">Разделы</string>
     <string name="privacy">Приватность</string>
     <string name="privacy_open">Приватность</string>
     <string name="invites_open">Приглашения</string>
-    <string name="privacy_intro">У каждого правила есть базовый круг и именные исключения. Сначала действует явный запрет, затем явное разрешение, и только потом круг.</string>
+    <string name="privacy_intro">Исключения важнее общего правила. Запрет всегда имеет приоритет.</string>
     <string name="exceptions">Исключения</string>
     <string name="exceptions_none">Исключений нет</string>
 
@@ -272,7 +266,7 @@
     <string name="send_request">Отправить запрос</string>
     <string name="search_miss">Код чата не найден. Проверьте его у собеседника.</string>
     <string name="attachment_hidden">Вложение скрыто</string>
-    <string name="attachment_hidden_why">По вашим правилам приватности от этого собеседника такие вложения не показываются.</string>
+    <string name="attachment_hidden_why">Скрыто по вашим правилам приватности.</string>
     <string name="show">Показать</string>
     <string name="always">Всегда</string>
     <string name="by_scope">По кругу</string>
@@ -291,20 +285,19 @@
     <string name="verify_keys">Сверить ключи</string>
     <string name="open_peer">Профиль собеседника</string>
     <string name="typing">печатает…</string>
-    <string name="chat_settings">Чат и сообщения</string>
-    <string name="data_section">Данные</string>
+    <string name="chat_settings">Сообщения</string>
+    <string name="data_section">Хранилище</string>
     <string name="reset_appearance">Сбросить оформление</string>
     <string name="section_later">Этот раздел появится в следующем обновлении</string>
     <string name="search_hint">Поиск в чатах или код OBS-…</string>
     <string name="copy_code">Скопировать код для начала чата</string>
     <string name="open_settings_label">Настройки</string>
     <string name="nothing_found">Ничего не найдено</string>
-    <string name="privacy_sections_hint">Правила разложены по разделам: пятнадцать переключателей одним списком не читаются.</string>
     <string name="search_found">Найден в каталоге · нажмите, чтобы написать</string>
     <string name="search_known">Уже в вашем списке · нажмите, чтобы открыть</string>
     <string name="search_whole_name">Имена ищутся целиком: сервер хранит не имена, а их отпечатки.</string>
     <string name="wallpaper">Обои переписки</string>
-    <string name="wallpaper_hint">Рисуются на устройстве цветом темы. Ни картинка, ни выбор никуда не отправляются.</string>
+    <string name="wallpaper_hint">Обои видны только на этом устройстве.</string>
     <string name="wallpaper_intensity">Насыщенность</string>
     <string name="wallpaper_none">Нет</string>
     <string name="wallpaper_aurora">Сияние</string>
@@ -315,20 +308,20 @@
 
     <string name="security_section">Безопасность и вход</string>
     <string name="revoke_devices_title">Другие устройства</string>
-    <string name="revoke_devices_hint">Отключает все остальные устройства и навсегда блокирует их старые ключи. Это устройство останется подключено.</string>
+    <string name="revoke_devices_hint">Этот телефон останется в аккаунте. Ключи других устройств будут заблокированы навсегда.</string>
     <string name="revoke_devices_action">Отключить другие</string>
     <string name="revoke_devices_confirm">Отключить все остальные устройства? Вернуть их можно будет только как новые.</string>
     <string name="revoke_devices_done">Другие устройства отключены: %1$d</string>
     <string name="admin_section">Панель администратора</string>
     <string name="emblem_label">Значок</string>
     <string name="profile_color_label">Цвет профиля</string>
-    <string name="profile_local_note">Аватар видят собеседники, с которыми вы переписываетесь. Отпечаток и адрес устройства не отправляются никому.</string>
+    <string name="profile_local_note">Собеседники видят аватар. Отпечаток и адрес устройства остаются на телефоне.</string>
     <string name="enter_sends">Отправлять по Enter</string>
-    <string name="enter_sends_hint">Иначе Enter переносит строку, а отправляет кнопка</string>
+    <string name="enter_sends_hint">Если выключить, Enter начнёт новую строку.</string>
     <string name="confirm_delete">Спрашивать перед удалением</string>
     <string name="confirm_delete_hint">Удаление сообщения нельзя отменить</string>
-    <string name="voice_autoplay">Играть голосовые подряд</string>
-    <string name="voice_autoplay_hint">Следующее начнётся само, когда закончится текущее</string>
+    <string name="voice_autoplay">Голосовые подряд</string>
+    <string name="voice_autoplay_hint">Включать следующее голосовое автоматически.</string>
     <string name="data_usage">Сколько занято</string>
     <string name="data_cache">Временные файлы</string>
     <string name="data_cache_hint">Записанные голосовые и выбранные фото, которые уже отправлены</string>
@@ -336,7 +329,7 @@
     <string name="data_chats">Переписки на устройстве</string>
     <string name="data_chats_hint">Стирает историю всех бесед на этом устройстве. У собеседников она останется.</string>
     <string name="data_clear_chats">Стереть все переписки</string>
-    <string name="data_note">База зашифрована ключом, который выводится из вашего пароля. Стёртое не восстановить.</string>
+    <string name="data_note">Удалённые сообщения восстановить нельзя.</string>
     <string name="admin_counts">Счётчики сервера</string>
     <string name="admin_refresh">Обновить</string>
     <string name="admin_block">Доступ к серверу</string>
@@ -419,8 +412,8 @@
     <string name="channel_close_hint">Канал исчезнет вместе со всеми постами и подписками. Отменить это нечем.</string>
     <string name="channel_closed">Канал закрыт</string>
     <string name="hop_title">Второй узел Multi-hop</string>
-    <string name="hop_hint">Какой узел говорит с main. Первый выбирает Cloudflare — он ближайший, и заменить его нечем. Имена те же, что на странице состояния сети.</string>
-    <string name="hop_note">Выбранный узел постоянен, а «Авто» меняет его сам. Постоянный путь заметнее: первый узел видит, что вы всегда уходите через один и тот же второй. Это выбор в пользу предсказуемости, а не анонимности.</string>
+    <string name="hop_hint">Первый узел выбирает Cloudflare. Здесь можно выбрать второй.</string>
+    <string name="hop_note">Автовыбор меняет узлы. Постоянный маршрут легче отследить.</string>
     <string name="hop_auto">Авто</string>
     <string name="hop_switched">Второй узел: %1$s</string>
     <string name="hop_switched_auto">Второй узел выбирается сам</string>
@@ -436,17 +429,17 @@
     <string name="notification_content_text">Текст</string>
     <string name="notification_content_both">Отправитель и текст</string>
     <string name="notification_sender_label">Отправитель</string>
-    <string name="privacy_apply_account">Применить к этому аккаунту</string>
+    <string name="privacy_apply_account">Проверить и включить</string>
     <string name="privacy_maximum_title">Максимальная приватность</string>
-    <string name="privacy_maximum_hint">Onion, скрытый поиск по имени, сообщения от одобренных. Без статуса в сети, прочтения, набора текста и превью ссылок. Разрешающие исключения сбрасываются, запреты сохраняются. Ранее раскрытые сведения отозвать невозможно.</string>
-    <string name="privacy_offline_hint">Правила сохраняются без сети. Поиск и доступ на сервере обновятся после подключения. Затем каждое правило можно изменить отдельно.</string>
+    <string name="privacy_maximum_hint">Подключение через Onion. Сообщения только от одобренных пользователей. Поиск по имени, статус в сети, отметки о прочтении, набор текста и превью ссылок отключатся.\n\nРазрешающие исключения сбросятся. Запреты сохранятся. Уже раскрытые сведения отозвать нельзя.</string>
+    <string name="privacy_offline_hint">Без сети изменения сохранятся на телефоне и применятся на сервере после подключения.</string>
     <string name="security_section_title">Безопасность</string>
     <string name="display_name_title">Имя профиля</string>
     <string name="contact_alias_title">Локальное имя контакта</string>
     <string name="display_name_hint">Видимость задаётся в настройках имени профиля. Поиск по имени отсутствует. Имя не подтверждает личность.</string>
     <string name="contact_alias_hint">Видно только на этом устройстве. Пустое имя возвращает подпись из профиля.</string>
     <string name="app_password">Пароль приложения</string>
-    <string name="app_password_hint">Ключ базы закрывается вашим паролем, а не системой. Без пароля переписку не откроет даже само приложение. Забытый пароль не восстановить.</string>
+    <string name="app_password_hint">Пароль защищает базу чатов. Если забыть его, восстановить доступ к переписке нельзя.</string>
     <string name="app_password_on">Включён. Пароль спрашивается при запуске и через 30 секунд в фоне. Системный замок не используется.</string>
     <string name="app_password_set">Установить пароль приложения</string>
     <string name="app_password_off">Отключить пароль приложения</string>
@@ -462,4 +455,16 @@
     <string name="play_clip">Воспроизвести</string>
     <string name="stop_clip">Остановить</string>
     <string name="encryption_short" translatable="false">E2EE</string>
+    <string name="view_profile">Открыть профиль</string>
+    <string name="share_account">Поделиться профилем</string>
+    <string name="check_version">Проверить обновления</string>
+    <string name="sign_out_action">Выйти из аккаунта</string>
+    <string name="network_details">Подробности сети</string>
+    <string name="diagnostics_action">Задержки доставки</string>
+    <string name="reconnect_action">Переподключиться</string>
+    <string name="background_delivery_title">Фоновая доставка</string>
+    <string name="maximum_summary">Скрыть активность и принимать сообщения только от одобренных пользователей.</string>
+    <string name="maximum_enable">Включить</string>
+    <string name="settings_messages_group">Вид сообщений</string>
+    <string name="settings_layout_group">Интерфейс</string>
 </resources>

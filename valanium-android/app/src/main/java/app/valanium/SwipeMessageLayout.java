@@ -9,21 +9,22 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+import android.widget.ImageView;
 import java.util.List;
 
 /** Full-row hit area; messages swipe toward the center without leaving the row. */
 final class SwipeMessageLayout extends FrameLayout {
     static final class Action {
-        final String label, icon;
+        final String label;
+        final int icon;
         final Runnable run;
-        Action(String label, String icon, Runnable run) {
+        Action(String label, int icon, Runnable run) {
             this.label = label; this.icon = icon; this.run = run;
         }
     }
-    private final View bubble;
-    private final TextView indicator;
-    private final TextView previous;
+    private View bubble;
+    private final ImageView indicator;
+    private final ImageView previous;
     private final List<Action> actions;
     private MessageSwipe gesture;
     private MotionSpring returnMotion;
@@ -39,38 +40,42 @@ final class SwipeMessageLayout extends FrameLayout {
         super(context);
         this.bubble = bubble; this.actions = actions; this.outgoing = outgoing;
         density = getResources().getDisplayMetrics().density;
-        indicator = new TextView(context);
-        indicator.setGravity(Gravity.CENTER);
-        indicator.setTextColor(Color.WHITE);
-        indicator.setTextSize(20);
+        indicator = actionIcon(context, accent);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL); circle.setColor(accent);
         indicator.setBackground(circle);
-        indicator.setAlpha(0);
+        indicator.setAlpha(0f);
         indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LayoutParams iconParams = new LayoutParams(dp(44), dp(44), (outgoing ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL);
         if (outgoing) iconParams.rightMargin = dp(6);
         else iconParams.leftMargin = dp(6);
         addView(indicator, iconParams);
-        previous = new TextView(context);
-        previous.setGravity(Gravity.CENTER); previous.setTextColor(Color.WHITE); previous.setTextSize(20);
+        previous = actionIcon(context, accent);
         previous.setBackground(circle.getConstantState().newDrawable().mutate());
-        previous.setAlpha(0); previous.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        previous.setAlpha(0f); previous.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(previous, new LayoutParams(iconParams));
         LayoutParams bubbleParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, outgoing ? Gravity.END : Gravity.START);
+                ViewGroup.LayoutParams.WRAP_CONTENT, (outgoing ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL);
         bubbleParams.leftMargin = outgoing ? dp(48) : 0;
         bubbleParams.rightMargin = outgoing ? 0 : dp(48);
         addView(bubble, bubbleParams);
+        setMinimumHeight(dp(44));
         setClipChildren(true);
+    }
+
+    void replaceBubble(View replacement) {
+        LayoutParams params = (LayoutParams) bubble.getLayoutParams();
+        removeView(bubble);
+        bubble = replacement;
+        addView(bubble, params);
     }
 
     private int dp(float value) { return Math.round(value * density); }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            indicator.animate().cancel(); indicator.setAlpha(0);
-            previous.animate().cancel(); previous.setAlpha(0);
+            indicator.animate().cancel(); indicator.setAlpha(0f);
+            previous.animate().cancel(); previous.setAlpha(0f);
             displayed = -1; ignored = false;
             startX = event.getX(); startY = event.getY();
             // Use row coordinates, not the width of the bubble or screen rawX.
@@ -130,19 +135,28 @@ final class SwipeMessageLayout extends FrameLayout {
                 bubble.getLeft(), bubble.getRight(), getWidth()));
         int next = gesture.active;
         if (next == displayed) return;
-        previous.animate().cancel(); previous.setAlpha(0);
+        previous.animate().cancel(); previous.setAlpha(0f);
         if (displayed >= 0) {
-            previous.setText(actions.get(displayed).icon);
+            previous.setImageResource(actions.get(displayed).icon);
             previous.setTranslationY(0); previous.setAlpha(indicator.getAlpha());
             previous.animate().translationY(-dp(16)).alpha(0).setDuration(120).start();
         }
         displayed = next;
         indicator.animate().cancel();
-        if (next < 0) { indicator.setAlpha(0); return; }
-        indicator.setText(actions.get(next).icon);
+        if (next < 0) { indicator.setAlpha(0f); return; }
+        indicator.setImageResource(actions.get(next).icon);
         indicator.setContentDescription(actions.get(next).label);
-        indicator.setTranslationY(dp(14)); indicator.setAlpha(0);
+        indicator.setTranslationY(dp(14)); indicator.setAlpha(0f);
         indicator.animate().translationY(0).alpha(1).setDuration(120).start();
+    }
+
+    private ImageView actionIcon(Context context, int accent) {
+        ImageView icon = new ImageView(context);
+        int inset = dp(11);
+        icon.setPadding(inset, inset, inset, inset);
+        icon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                Color.luminance(accent) > .18 ? Color.BLACK : Color.WHITE));
+        return icon;
     }
 
     private void cancelGesture() {
@@ -170,8 +184,8 @@ final class SwipeMessageLayout extends FrameLayout {
     @Override protected void onDetachedFromWindow() {
         if (tracker != null) { tracker.recycle(); tracker = null; }
         if (returnMotion != null) returnMotion.snap(0);
-        indicator.animate().cancel(); indicator.setAlpha(0);
-        previous.animate().cancel(); previous.setAlpha(0);
+        indicator.animate().cancel(); indicator.setAlpha(0f);
+        previous.animate().cancel(); previous.setAlpha(0f);
         if (gesture != null) gesture.reset();
         super.onDetachedFromWindow();
     }

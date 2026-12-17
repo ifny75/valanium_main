@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen_settings" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
+    <LinearLayout style="@style/Valanium.TopBar"><ImageButton android:id="@+id/settings_back" style="@style/Valanium.Back" android:contentDescription="@string/go_back" /><TextView style="@style/Valanium.HeaderTitle" android:layout_width="0dp" android:layout_weight="1" android:text="@string/settings" /><View android:layout_width="44dp" android:layout_height="44dp" /></LinearLayout>
+    <ScrollView android:id="@+id/settings_scroll" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingBottom="28dp">
+            <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingEnd="8dp">
+                    <LinearLayout android:id="@+id/open_profile_row" style="@style/Valanium.Row" android:layout_width="0dp"
+                        android:layout_weight="1" android:paddingVertical="14dp" android:paddingEnd="6dp">
+                        <TextView android:id="@+id/settings_avatar" android:layout_width="48dp" android:layout_height="48dp"
+                            android:gravity="center" android:textSize="16sp" android:fontFamily="@font/inter_medium" />
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" android:orientation="vertical">
+                            <TextView android:id="@+id/open_profile_row_value" style="@style/Valanium.SettingTitle"
+                                android:textSize="17sp" android:maxLines="1" android:ellipsize="end" android:text="@string/my_profile" />
+                            <TextView style="@style/Valanium.Micro" android:layout_marginTop="3dp" android:text="@string/view_profile" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <ImageButton android:id="@+id/account_share" android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_share"
+                        android:tint="@color/valanium_icon" android:contentDescription="@string/share_account" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" android:layout_marginStart="14dp" />
+                <LinearLayout android:id="@+id/chat_code_row" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_link" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/chat_code_label" />
+                    <TextView android:id="@+id/my_chat_code" style="@style/Valanium.Row.Value" android:text="@string/chat_code_waiting" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" android:src="@drawable/ic_copy" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView style="@style/Valanium.Eyebrow" android:layout_marginTop="18dp" android:layout_marginStart="12dp" android:text="@string/settings_account_group" />
+
+            <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:id="@+id/open_privacy" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_shield" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/privacy" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/open_protection" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_messenger_lock" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/protection_title" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/open_invites" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_invite" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/invites_open" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView style="@style/Valanium.Eyebrow" android:layout_marginTop="18dp" android:layout_marginStart="12dp" android:text="@string/settings_interface_group" />
+
+            <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:id="@+id/open_appearance" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_palette" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/appearance" />
+                    <TextView android:id="@+id/settings_theme" style="@style/Valanium.Row.Value" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/open_chat_settings" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_messenger_chats" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/chat_settings" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/language_settings" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_messenger_language" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/language" />
+                    <TextView android:id="@+id/settings_language" style="@style/Valanium.Row.Value" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView style="@style/Valanium.Eyebrow" android:layout_marginTop="18dp" android:layout_marginStart="12dp" android:text="@string/settings_device_group" />
+
+            <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:id="@+id/open_connection" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_network" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/connection_title" />
+                    <TextView android:id="@+id/settings_route" style="@style/Valanium.Row.Value" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/account_background" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_bell" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/background_delivery_title" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/open_data" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_database" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/data_section" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
+                <LinearLayout android:id="@+id/account_updates" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_update" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/check_version" />
+                    <TextView android:id="@+id/settings_version" style="@style/Valanium.Row.Value" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:id="@+id/account_logout" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:src="@drawable/ic_logout" android:tint="@color/valanium_danger" android:contentDescription="@null" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/sign_out_action" android:textColor="@color/valanium_danger" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

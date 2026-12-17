@@ -13,14 +13,18 @@ android {
         // 26 — минимум, где есть каналы уведомлений и нормальный foreground-сервис.
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "0.7.29"
+        versionCode = 52
+        versionName = "0.7.30"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         // Device logout tests must never operate on the user's installed account.
         if (providers.gradleProperty("isolatedTest").isPresent) {
             // Screenshots use a clean sandbox even if the regular QA account has an app lock.
-            applicationId = if (providers.gradleProperty("isolatedTest").get() == "visual")
-                "app.valanium.qa.visual" else "app.valanium.qa"
+            applicationId = when (providers.gradleProperty("isolatedTest").get()) {
+                "visual" -> "app.valanium.qa.visual"
+                // This test mutates real privacy rules. Give it its own empty database.
+                "privacy" -> "app.valanium.qa.privacy"
+                else -> "app.valanium.qa"
+            }
         }
 
         ndk {
