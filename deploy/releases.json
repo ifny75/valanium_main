@@ -1,4 +1,4 @@
 {
-  "manifest": "{\"v\":1,\"channel\":\"public-beta\",\"publishedAt\":\"2026-12-17T17:12:11.103Z\",\"windows\":{\"version\":\"0.13.29\",\"url\":\"https://valanium.com/downloads/Valanium-0.13.29.exe\",\"sha256\":\"7f312d21a4a7099642c80609962e03c13160fbbfdf306dccf44f3278755b354a\",\"bytes\":17020416},\"android\":{\"version\":\"0.7.29\",\"url\":\"https://valanium.com/downloads/Valanium-0.7.29.apk\",\"sha256\":\"cba7b0a05d16e579d0ec2e7e5dd7b6635589ccf5441a9bbde08a42c56364b1fe\",\"bytes\":9616385}}",
-  "signature": "23f958bbedd2010c39be853303ee9cf495f9bc25e871c1f8660ddea37dfef9bfe70be2e6c5cad0037aa834bffbb8592bb7d57c2a38f78b1088a8cdb172bb6204"
+  "manifest": "{\"v\":1,\"channel\":\"public-beta\",\"publishedAt\":\"2026-12-17T18:48:17.867Z\",\"windows\":{\"version\":\"0.13.29\",\"url\":\"https://valanium.com/downloads/Valanium-0.13.29.exe\",\"sha256\":\"7f312d21a4a7099642c80609962e03c13160fbbfdf306dccf44f3278755b354a\",\"bytes\":17020416},\"android\":{\"version\":\"0.7.32\",\"url\":\"https://valanium.com/downloads/Valanium-0.7.32.apk\",\"sha256\":\"bf88abd39c7aa84f55d97121fd878b55c1f935813ded0f79ddb0b12f36f27def\",\"bytes\":9653977}}",
+  "signature": "6f682eef1266698b4a6d14995f07a56d0fd53f8746cfd6aea9cea65aeddfa8581adea6456aa58374827455b4177a6c30b7e5161c529bce85490df3559cdfd207"
 }

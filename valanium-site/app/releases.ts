@@ -7,5 +7,5 @@
  */
 export const RELEASES = {
   windows: { version: '0.13.20', size: '15,9 МБ', file: '/downloads/Valanium-0.13.20.exe' },
-  android: { version: '0.7.29', size: '9,2 МБ', file: '/downloads/Valanium-0.7.29.apk' },
+  android: { version: '0.7.32', size: '9,2 МБ', file: '/downloads/Valanium-0.7.32.apk' },
 };
