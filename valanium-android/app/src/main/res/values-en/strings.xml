@@ -466,4 +466,19 @@
     <string name="maximum_enable">Enable</string>
     <string name="settings_messages_group">Message style</string>
     <string name="settings_layout_group">Interface</string>
+    <string name="log_incoming">Incoming call</string>
+    <string name="log_outgoing">Outgoing call</string>
+    <string name="log_missed">Missed call</string>
+    <string name="log_declined">Call declined</string>
+    <string name="log_unanswered">No answer</string>
+    <string name="log_failed">Call failed</string>
+    <string name="log_busy">Busy</string>
+    <string name="pick_count">Selected · %1$d</string>
+    <string name="pick_close">Cancel selection</string>
+    <string name="rule_default">Use default</string>
+    <string name="rule_allow">Always allow</string>
+    <string name="rule_deny">Always block</string>
+    <string name="sheet_close">Close</string>
+    <string name="sheet_actions">Actions</string>
+    <string name="pick_forward">Forward</string>
 </resources>

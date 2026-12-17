@@ -467,4 +467,19 @@
     <string name="maximum_enable">Включить</string>
     <string name="settings_messages_group">Вид сообщений</string>
     <string name="settings_layout_group">Интерфейс</string>
+    <string name="log_incoming">Входящий звонок</string>
+    <string name="log_outgoing">Исходящий звонок</string>
+    <string name="log_missed">Пропущенный звонок</string>
+    <string name="log_declined">Звонок отклонён</string>
+    <string name="log_unanswered">Без ответа</string>
+    <string name="log_failed">Сбой звонка</string>
+    <string name="log_busy">Занято</string>
+    <string name="pick_count">Выбрано · %1$d</string>
+    <string name="pick_close">Отменить выбор</string>
+    <string name="rule_default">По общему правилу</string>
+    <string name="rule_allow">Всегда разрешать</string>
+    <string name="rule_deny">Всегда запрещать</string>
+    <string name="sheet_close">Закрыть</string>
+    <string name="sheet_actions">Действия</string>
+    <string name="pick_forward">Переслать</string>
 </resources>

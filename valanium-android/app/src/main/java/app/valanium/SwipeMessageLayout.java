@@ -63,6 +63,14 @@ final class SwipeMessageLayout extends FrameLayout {
         setClipChildren(true);
     }
 
+    void reserveSelectionSpace() {
+        if (outgoing) return;
+        LayoutParams params = (LayoutParams) bubble.getLayoutParams();
+        params.leftMargin = dp(34);
+        params.rightMargin = dp(14);
+        bubble.setLayoutParams(params);
+    }
+
     void replaceBubble(View replacement) {
         LayoutParams params = (LayoutParams) bubble.getLayoutParams();
         removeView(bubble);

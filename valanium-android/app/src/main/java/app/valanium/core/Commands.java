@@ -71,6 +71,12 @@ public final class Commands {
         return out.append('}').toString();
     }
 
+    public static String callHistory(String conversation) {
+        StringBuilder out = new StringBuilder("{\"type\":\"call_history\",\"conversation\":");
+        quote(out, conversation);
+        return out.append('}').toString();
+    }
+
     public static String fingerprint(String identity) {
         StringBuilder out = new StringBuilder("{\"type\":\"fingerprint\",\"identity\":");
         quote(out, identity);

@@ -75,8 +75,10 @@ import app.valanium.core.Core;
 /** Нативный мобильный интерфейс поверх общего Rust-ядра Valanium. */
 public final class MainActivity extends Activity implements Events.Listener {
     private static long backgroundedAt = -1L;
+    private ActionSheet sheet;
     private android.view.ActionMode selectionMode;
     private boolean selectingChats;
+    private boolean pickingMessages;
     private final Set<String> selectedItems = new LinkedHashSet<>();
 
     private PairingUi pairingUi;
@@ -122,6 +124,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         boolean outgoing;
         long timestamp;
         int unread;
+        boolean call;
 
         ConversationPreview(String text, boolean outgoing, long timestamp) {
             this.text = text;
@@ -251,6 +254,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         final long timestamp;
         final String id;
         int bottomMarginDp = 8;
+        String callKind;
+        long callSeconds;
 
         private TimelineItem(boolean separator, String body, boolean outgoing,
                 long timestamp, String id) {
@@ -273,6 +278,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     /** Состояние одной беседы в кэше. */
     private static final class ChatPage {
         final List<TimelineItem> timeline = new ArrayList<>();
+        final List<TimelineItem> calls = new ArrayList<>();
         String oldest;
         boolean hasMore = true;
         boolean loading;
@@ -498,6 +504,10 @@ public final class MainActivity extends Activity implements Events.Listener {
         myChatCode.setOnClickListener(v -> copyChatCode());
         profileChatCode.setOnClickListener(v -> copyChatCode());
         findViewById(R.id.chat_back).setOnClickListener(v -> goBack());
+        findViewById(R.id.pick_cancel).setOnClickListener(v -> finishPicking());
+        findViewById(R.id.pick_copy).setOnClickListener(v -> copyPicked());
+        findViewById(R.id.pick_forward).setOnClickListener(v -> forwardPicked());
+        findViewById(R.id.pick_delete).setOnClickListener(v -> deletePicked());
         findViewById(R.id.profile_back).setOnClickListener(v -> goBack());
         findViewById(R.id.settings_back).setOnClickListener(v -> goBack());
         findViewById(R.id.privacy_back).setOnClickListener(v -> goBack());
@@ -688,8 +698,10 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     @Override
     protected void onStop() {
+        if (sheet != null) sheet.dismiss();
         if (callUi != null) callUi.suspend();
         if (pairingUi != null) pairingUi.stop();
+        if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
         if(appUpdates!=null)appUpdates.pause();
         ui.removeCallbacks(activityExpiry);
@@ -3292,6 +3304,9 @@ public final class MainActivity extends Activity implements Events.Listener {
             case "message":
                 onMessage(event);
                 break;
+            case "call_history":
+                onCallHistory(event);
+                break;
             case "history":
                 onHistory(event);
                 break;
@@ -3494,6 +3509,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (TextUtils.isEmpty(conversation) || !page(conversation).loaded
                 || !refreshRequests.add(conversation)) return;
         submit(Commands.history(conversation, HISTORY_PAGE, null));
+        submit(Commands.callHistory(conversation));
     }
 
     private void onMessage(JSONObject event) {
@@ -3612,12 +3628,10 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
         // Страница всегда старше того, что уже лежит в кэше.
         boolean initialPage = entry.timeline.isEmpty();
-        int removed = 0;
         if (!fresh.isEmpty() && !entry.timeline.isEmpty() && freshDay != null) {
             TimelineItem first = entry.timeline.get(0);
             if (first.separator && freshDay.equals(dateKey(first.timestamp))) {
                 entry.timeline.remove(0);
-                removed = 1;
             }
         }
         entry.timeline.addAll(0, fresh);
@@ -3635,9 +3649,10 @@ public final class MainActivity extends Activity implements Events.Listener {
             final int firstVisible = messagesList.getFirstVisiblePosition();
             final View anchor = messagesList.getChildAt(0);
             final int top = anchor == null ? 0 : anchor.getTop();
-            final int delta = Math.max(0, fresh.size() - removed);
+            int previousCount = messageListAdapter.getCount();
             messagePagingEnabled = false;
-            messageListAdapter.submit(entry.timeline);
+            submitTimeline(entry);
+            final int delta = messageListAdapter.getCount() - previousCount;
             messagesList.post(() -> {
                 messagesList.setSelectionFromTop(firstVisible + delta, top);
                 messagePagingEnabled = true;
@@ -3785,6 +3800,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
             @Override public View render(TimelineItem item, int position, View recycled,
                     ViewGroup parent) {
+                if (item.callKind != null) return callSeparator(item, recycled);
                 if (item.separator) return dateSeparator(item.timestamp, recycled);
                 return messageRow(item, recycled);
             }
@@ -3806,53 +3822,41 @@ public final class MainActivity extends Activity implements Events.Listener {
         swipe.setLayoutParams(params);
         row.addView(swipe);
         String messageId = parseContent(item.body).optString("id");
-        if (selectionMode != null && !selectingChats && !messageId.isEmpty()) {
+        if (pickingMessages && !messageId.isEmpty()) {
             boolean picked = selectedItems.contains(messageId);
+            swipe.reserveSelectionSpace();
+            swipe.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             int accent = accentColor();
-            // Bubbles make room for the check mark on the left instead of hiding under it.
-            params.leftMargin = dp(40);
-            swipe.setLayoutParams(params);
-            View selection = new View(this);
-            GradientDrawable highlight = new GradientDrawable();
-            highlight.setCornerRadius(dp(18));
             if (picked) {
-                highlight.setColor((accent & 0x00ffffff) | 0x2E000000);
-                highlight.setStroke(dp(1), (accent & 0x00ffffff) | 0x66000000);
-            } else {
-                highlight.setColor(Color.TRANSPARENT);
+                GradientDrawable highlight = new GradientDrawable();
+                highlight.setColor((accent & 0x00ffffff) | 0x22000000);
+                highlight.setCornerRadius(dp(18));
+                View selection = new View(this);
+                selection.setBackground(highlight);
+                row.addView(selection, 0, new FrameLayout.LayoutParams(-1, -1));
             }
-            selection.setBackground(highlight);
-            selection.setContentDescription((picked ? "✓ " : "○ ") + parseContent(item.body).optString("text", I18n.t("Фото")));
-            FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
-            row.addView(selection, 0, area);
-            TextView check = new TextView(this);
-            check.setGravity(Gravity.CENTER);
-            check.setTextSize(13);
-            check.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            ImageView check = new ImageView(this);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(picked ? accent : Color.TRANSPARENT);
             if (picked) {
-                circle.setColor(accent);
-                check.setText("✓");
-                check.setTextColor(Color.luminance(accent) > .4 ? Color.rgb(16, 16, 16) : Color.WHITE);
+                check.setImageResource(R.drawable.ic_single_tick);
+                check.setImageTintList(ColorStateList.valueOf(outgoingText()));
+                check.setPadding(dp(4), dp(4), dp(4), dp(4));
             } else {
-                circle.setColor(Color.TRANSPARENT);
-                circle.setStroke(dp(2), mutedText());
+                circle.setStroke(Math.max(1, dp(3) / 2), dimText());
             }
             check.setBackground(circle);
-            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            FrameLayout.LayoutParams mark = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.START | Gravity.CENTER_VERTICAL);
-            mark.leftMargin = dp(6);
+            FrameLayout.LayoutParams mark = new FrameLayout.LayoutParams(dp(21), dp(21),
+                    Gravity.START | Gravity.CENTER_VERTICAL);
+            mark.setMarginStart(dp(6));
             row.addView(check, mark);
-            // While selecting, a tap anywhere on the row toggles it rather than opening menus.
-            View tapArea = new View(this);
-            tapArea.setOnClickListener(v -> toggleSelection(messageId, false));
-            tapArea.setContentDescription(selection.getContentDescription());
-            row.addView(tapArea, new FrameLayout.LayoutParams(-1, -1));
-            if (motionEnabled()) {
-                swipe.setScaleX(picked ? 0.98f : 1f);
-                swipe.setScaleY(picked ? 0.98f : 1f);
-            }
+            View tap = new View(this);
+            tap.setSelected(picked);
+            tap.setFocusable(true);
+            tap.setContentDescription(parseContent(item.body).optString("text", I18n.t("Сообщение")));
+            tap.setOnClickListener(v -> toggleSelection(messageId, false));
+            row.addView(tap, new FrameLayout.LayoutParams(-1, -1));
         }
         if (created && motionEnabled()) {
             row.setAlpha(0f);
@@ -3972,7 +3976,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             return row;
         }
         holder.subtitle.setText(previewText(preview));
-        int media = preview == null ? 0 : getString(R.string.preview_image).equals(preview.text)
+        int media = preview == null ? 0 : preview.call ? R.drawable.ic_messenger_phone
+                : getString(R.string.preview_image).equals(preview.text)
                 ? R.drawable.ic_messenger_photo : getString(R.string.preview_voice).equals(preview.text)
                 ? R.drawable.ic_messenger_audio : 0;
         android.graphics.drawable.Drawable icon = media == 0 ? null : getDrawable(media);
@@ -4016,6 +4021,7 @@ public final class MainActivity extends Activity implements Events.Listener {
      * «назад» с любой вкладки закрывает приложение, а не гоняет по кругу.
      */
     private void switchTab(View screen) {
+        if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
         getWindow().getDecorView().performHapticFeedback(
                 android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -4074,7 +4080,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 && screenConversation.getVisibility() == View.VISIBLE) {
             boolean atLatest = messagesList.getLastVisiblePosition()
                     >= messageListAdapter.getCount() - 2;
-            messageListAdapter.submit(entry.timeline);
+            submitTimeline(entry);
             if (atLatest) messagesList.post(() -> scrollToLatest(false));
             sendRead(currentPeer, incoming);
         }
@@ -4186,6 +4192,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void show(View screen) {
         if (screen == screenSettings) renderSettingsSummary();
         if(screen==screenEntry && callUi!=null)callUi.reset();
+        if (screen != currentScreen && sheet != null) sheet.dismiss();
+        if (pickingMessages && screen != currentScreen) finishPicking();
         if (selectionMode != null && screen != currentScreen) selectionMode.finish();
         currentScreen = screen;
         if(chatWallpaperLayer!=null)chatWallpaperLayer.setVisibility(screen==screenConversation?View.VISIBLE:View.GONE);
@@ -4394,12 +4402,14 @@ public final class MainActivity extends Activity implements Events.Listener {
             case "timeout": label = "Пропущенный звонок"; break;
             case "declined": label = "Звонок отклонён"; break;
             case "ended": label = "Звонок завершён"; break;
+            case "busy": label = getString(R.string.log_busy); break;
+            case "failed": label = getString(R.string.log_failed); break;
             default: return;
         }
         if (TextUtils.isEmpty(peer) || !conversations.containsKey(peer)) return;
         ConversationPreview old = previews.get(peer);
-        ConversationPreview next = new ConversationPreview("\uD83D\uDCDE " + I18n.t(label), false,
-                System.currentTimeMillis());
+        ConversationPreview next = new ConversationPreview(I18n.t(label), false, System.currentTimeMillis());
+        next.call = true;
         next.unread = old == null ? 0 : old.unread;
         previews.put(peer, next);
         renderPeers();
@@ -4562,6 +4572,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void selectPeer(String peer) {
+        if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
         // Позицию покидаемой беседы запоминаем: вернуться в середину переписки
         // и оказаться внизу — это потерянное место чтения.
@@ -4603,7 +4614,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void paintConversation(String conversation) {
         ChatPage entry = page(conversation);
         messagePagingEnabled = false;
-        messageListAdapter.submit(entry.timeline);
+        submitTimeline(entry);
         if (entry.firstVisible < 0) {
             messagesList.post(() -> {
                 scrollToLatest(false);
@@ -4636,6 +4647,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (entry.loading || !entry.hasMore) return;
         entry.loading = true;
         submit(Commands.history(conversation, HISTORY_PAGE, entry.oldest));
+        if (entry.oldest == null) submit(Commands.callHistory(conversation));
     }
 
     private final Map<String,Runnable> callProbeTimeouts=new java.util.HashMap<>();
@@ -4844,7 +4856,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             entry.loaded = true;
             regroupTimeline(entry.timeline);
             messagePagingEnabled = false;
-            messageListAdapter.submit(entry.timeline);
+            submitTimeline(entry);
         }
         messagesList.post(() -> {
             scrollToLatest(true);
@@ -4969,10 +4981,10 @@ public final class MainActivity extends Activity implements Events.Listener {
             int color = outgoing ? outgoingMeta() : mutedText();
             delivery.setTextColor(color);
             delivery.setTypeface(getResources().getFont(R.font.inter_regular));
-            delivery.setTextSize(10);
+            delivery.setTextSize(9);
             delivery.setMaxWidth(maxWidth);
             delivery.setIncludeFontPadding(false);
-            delivery.setTag(R.id.base_text_size_tag, 10f);
+            delivery.setTag(R.id.base_text_size_tag, 9f);
             delivery.setText(time);
             if (outgoing && !id.isEmpty()) {
                 delivery.setTag("delivery");
@@ -4988,10 +5000,10 @@ public final class MainActivity extends Activity implements Events.Listener {
                 if (icon != 0) {
                     Drawable status = getDrawable(icon).mutate();
                     status.setTint(color);
-                    int size = dp(read ? 11 : 14);
+                    int size = dp(read ? 9 : 11);
                     status.setBounds(0, 0, size, size);
                     delivery.setCompoundDrawablesRelative(null, null, status, null);
-                    delivery.setCompoundDrawablePadding(dp(3));
+                    delivery.setCompoundDrawablePadding(dp(2));
                     delivery.setTooltipText(label);
                 } else {
                     // Failures and unknown states must remain visible without a gesture.
@@ -5021,8 +5033,8 @@ public final class MainActivity extends Activity implements Events.Listener {
 
         bubble.setOnClickListener(view -> showMessageMenu(body, outgoing, peer));
         bubble.setOnLongClickListener(view -> {
-            String selectedId = parseContent(body).optString("id");
-            if (!selectedId.isEmpty()) toggleSelection(selectedId, false); else showMessageMenu(body, outgoing, peer);
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            showMessageMenu(body, outgoing, peer);
             return true;
         });
         // Leave the text and status exposed to TalkBack as children.
@@ -5091,20 +5103,26 @@ public final class MainActivity extends Activity implements Events.Listener {
             String id = ids.optString(i);
             if (entry != null) {
                 entry.timeline.removeIf(item -> id.equals(item.id));
+                if (pickingMessages && conversation.equals(conversations.get(currentPeer))) selectedItems.remove(id);
             }
         }
         if (entry != null) {
             normalizeSeparators(entry.timeline);
             regroupTimeline(entry.timeline);
             if (conversation.equals(conversations.get(currentPeer))) {
-                messageListAdapter.submit(entry.timeline);
+                submitTimeline(entry);
+                if (pickingMessages) {
+                    if (selectedItems.isEmpty()) finishPicking(); else updatePicked();
+                }
             }
         }
     }
 
     private void onConversationCleared(JSONObject event) {
         String conversation = event.optString("conversation");
+        if (pickingMessages && conversation.equals(conversations.get(currentPeer))) finishPicking();
         pages.remove(conversation);
+        previews.remove(peerOf(conversation));
         if (event.optBoolean("forgotten")) {
             String peer = peerOf(conversation);
             if (peer != null) conversations.remove(peer);
@@ -5118,6 +5136,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             if (conversation.equals(conversations.get(currentPeer))) {
                 messageListAdapter.submit(java.util.Collections.emptyList());
             }
+            renderPeers();
             toast(I18n.t("Переписка очищена"));
         }
     }
@@ -5151,65 +5170,67 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void toggleSelection(String id, boolean chats) {
-        if (selectionMode != null && selectingChats != chats) selectionMode.finish();
+        if (!chats) {
+            if (TextUtils.isEmpty(id)) return;
+            if (!selectedItems.add(id)) selectedItems.remove(id);
+            if (selectedItems.isEmpty()) { finishPicking(); return; }
+            if (!pickingMessages) {
+                pickingMessages = true;
+                composer.clearFocus();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(composer.getWindowToken(), 0);
+                findViewById(R.id.thread_header).setVisibility(View.GONE);
+                findViewById(R.id.composer_row).setVisibility(View.GONE);
+                findViewById(R.id.reply_bar).setVisibility(View.GONE);
+                View bar = findViewById(R.id.pick_bar);
+                bar.setVisibility(View.VISIBLE);
+                if (motionEnabled()) {
+                    bar.setAlpha(0f);
+                    bar.setTranslationY(dp(6));
+                    bar.animate().alpha(1f).translationY(0).setDuration(150).start();
+                }
+            }
+            updatePicked();
+            return;
+        }
         if (selectionMode == null) {
-            selectingChats = chats;
+            selectingChats = true;
             selectionMode = startActionMode(new android.view.ActionMode.Callback() {
                 public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-                    ColorStateList tint = ColorStateList.valueOf(themeText());
-                    android.view.MenuItem first = menu.add(0, 1, 0, I18n.t(chats ? "Закрепить / открепить" : "Копировать"));
-                    first.setIcon(chats ? R.drawable.ic_pin : R.drawable.ic_copy);
-                    first.setIconTintList(tint);
-                    first.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
+                    android.view.MenuItem pin = menu.add(0, 1, 0, I18n.t("Закрепить / открепить"));
+                    pin.setIcon(R.drawable.ic_pin);
+                    pin.setIconTintList(ColorStateList.valueOf(themeText()));
+                    pin.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
                     android.view.MenuItem delete = menu.add(0, 2, 1, I18n.t("Удалить у себя"));
                     delete.setIcon(R.drawable.ic_delete);
-                    delete.setIconTintList(ColorStateList.valueOf(Color.rgb(237, 104, 96)));
+                    delete.setIconTintList(ColorStateList.valueOf(getColor(R.color.valanium_danger)));
                     delete.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
                     return true;
                 }
                 public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) { return false; }
                 public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
                     if (item.getItemId() == 1) {
-                        if (chats) {
-                            Set<String> pins = pinnedChats();
-                            if (pins.containsAll(selectedItems)) pins.removeAll(selectedItems); else pins.addAll(selectedItems);
-                            appearancePreferences.edit().putStringSet("pinned_chats:" + myDeviceHex, pins).apply();
-                        } else {
-                            StringBuilder text = new StringBuilder();
-                            ChatPage page = pages.get(conversations.get(currentPeer));
-                            if (page != null) for (TimelineItem message : page.timeline) {
-                                JSONObject content = parseContent(message.body);
-                                if (!message.separator && selectedItems.contains(content.optString("id"))) {
-                                    String line = content.optString("text");
-                                    if (!line.isEmpty()) { if (text.length() > 0) text.append("\n"); text.append(line); }
-                                }
-                            }
-                            if (text.length() > 0) copyToClipboard(text.toString(), I18n.t("Скопировано"));
-                            else toast(I18n.t("Нет текста для копирования"));
-                        }
+                        Set<String> pins = pinnedChats();
+                        if (pins.containsAll(selectedItems)) pins.removeAll(selectedItems); else pins.addAll(selectedItems);
+                        appearancePreferences.edit().putStringSet("pinned_chats:" + myDeviceHex, pins).apply();
                         mode.finish();
                     } else {
-                        List<String> ids = new ArrayList<>(selectedItems);
-                        String conversation = conversations.get(currentPeer);
                         List<String> threads = new ArrayList<>();
-                        if (chats) for (String selected : ids) {
+                        for (String selected : selectedItems) {
                             String thread = conversations.get(selected);
                             if (!TextUtils.isEmpty(thread)) threads.add(thread);
                         }
-                        new AlertDialog.Builder(MainActivity.this)
-                                .setTitle(I18n.t("Удалить у себя") + " · " + ids.size())
-                                .setMessage(R.string.delete_mine_hint)
-                                .setPositiveButton(R.string.delete, (d, which) -> {
-                                    if (chats) for (String thread : threads) submit(Commands.deleteConversation(thread));
-                                    else if (!TextUtils.isEmpty(conversation)) for (String selected : ids)
-                                        submit(Commands.deleteMessage(conversation, selected, false));
+                        confirmDeletion(I18n.t("Удалить у себя") + " · " + threads.size(),
+                                R.string.delete_mine_hint, () -> {
+                                    for (String thread : threads) submit(Commands.deleteConversation(thread));
                                     mode.finish();
-                                }).setNegativeButton(R.string.cancel, null).show();
+                                });
                     }
                     return true;
                 }
                 public void onDestroyActionMode(android.view.ActionMode mode) {
                     selectionMode = null;
+                    selectingChats = false;
                     selectedItems.clear();
                     refreshSelectionRows();
                 }
@@ -5218,8 +5239,77 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (selectionMode == null) return;
         if (!selectedItems.add(id)) selectedItems.remove(id);
         if (selectedItems.isEmpty()) { selectionMode.finish(); return; }
-        selectionMode.setTitle(I18n.t("Выбрано") + ": " + selectedItems.size());
+        selectionMode.setTitle(getString(R.string.pick_count, selectedItems.size()));
         refreshSelectionRows();
+    }
+
+    private List<TimelineItem> pickedMessages() {
+        List<TimelineItem> items = new ArrayList<>();
+        for (int i = 0; i < messageListAdapter.getCount(); i++) {
+            TimelineItem item = messageListAdapter.getItem(i);
+            if (!item.separator && selectedItems.contains(item.id)) items.add(item);
+        }
+        return items;
+    }
+
+    private void updatePicked() {
+        ((TextView) findViewById(R.id.pick_count)).setText(getString(R.string.pick_count, selectedItems.size()));
+        boolean copy = false, forward = true;
+        for (TimelineItem item : pickedMessages()) {
+            JSONObject content = parseContent(item.body);
+            if (!content.optString("text").isEmpty()) copy = true;
+            String type = content.optString("type"), rule = contentRule(type);
+            if (!("text".equals(type) || "image".equals(type) || "voice".equals(type))
+                    || (!item.outgoing && rule != null && !permits(rule, currentPeer))) forward = false;
+        }
+        for (int id : new int[]{R.id.pick_cancel, R.id.pick_forward, R.id.pick_copy, R.id.pick_delete}) {
+            ImageView button = findViewById(id);
+            boolean enabled = id == R.id.pick_copy ? copy : id == R.id.pick_forward ? forward
+                    : id != R.id.pick_delete || !TextUtils.isEmpty(conversations.get(currentPeer));
+            button.setEnabled(enabled);
+            button.setAlpha(enabled ? 1f : .32f);
+            button.setImageTintList(ColorStateList.valueOf(id == R.id.pick_delete
+                    ? ("light".equals(themeName()) ? 0xffc02b42 : getColor(R.color.valanium_danger)) : themeText()));
+        }
+        messageListAdapter.notifyDataSetChanged();
+    }
+
+    private void copyPicked() {
+        StringBuilder text = new StringBuilder();
+        for (TimelineItem item : pickedMessages()) {
+            String line = parseContent(item.body).optString("text");
+            if (line.isEmpty()) continue;
+            if (text.length() > 0) text.append("\n");
+            text.append(line);
+        }
+        if (text.length() > 0) copyToClipboard(text.toString(), I18n.t("Скопировано"));
+        finishPicking();
+    }
+
+    private void forwardPicked() {
+        List<String> bodies = new ArrayList<>();
+        for (TimelineItem item : pickedMessages()) bodies.add(item.body);
+        forwardMessages(bodies);
+    }
+
+    private void deletePicked() {
+        List<String> ids = new ArrayList<>(selectedItems);
+        String conversation = conversations.get(currentPeer);
+        if (TextUtils.isEmpty(conversation)) return;
+        confirmDeletion(getString(R.string.delete_mine) + " · " + ids.size(), R.string.delete_mine_hint, () -> {
+            for (String selected : ids) submit(Commands.deleteMessage(conversation, selected, false));
+            finishPicking();
+        });
+    }
+
+    private void finishPicking() {
+        pickingMessages = false;
+        selectedItems.clear();
+        findViewById(R.id.thread_header).setVisibility(View.VISIBLE);
+        findViewById(R.id.composer_row).setVisibility(View.VISIBLE);
+        findViewById(R.id.reply_bar).setVisibility(replyId == null ? View.GONE : View.VISIBLE);
+        findViewById(R.id.pick_bar).setVisibility(View.GONE);
+        messageListAdapter.notifyDataSetChanged();
     }
 
     private void refreshSelectionRows() {
@@ -5235,67 +5325,99 @@ public final class MainActivity extends Activity implements Events.Listener {
                     new SwipeMessageLayout.Action(I18n.t("Выбрать"), R.drawable.ic_messenger_check, () -> toggleSelection(selectable, false)));
         }
         if (actions.isEmpty()) return;
-        android.widget.ArrayAdapter<SwipeMessageLayout.Action> menu =
-                new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, actions) {
-                    @Override public View getView(int position, View recycled, ViewGroup parent) {
-                        TextView row = (TextView) super.getView(position, recycled, parent);
-                        SwipeMessageLayout.Action action = getItem(position);
-                        int color = action.icon == R.drawable.ic_delete
-                                ? ("light".equals(themeName()) ? 0xffb62932 : getColor(R.color.valanium_danger))
-                                : themeText();
-                        row.setText(action.label);
-                        row.setTextSize(15);
-                        row.setTextColor(color);
-                        row.setTypeface(getResources().getFont(R.font.inter_regular));
-                        Drawable icon = getDrawable(action.icon).mutate();
-                        icon.setTint(color);
-                        icon.setBounds(0, 0, dp(20), dp(20));
-                        row.setCompoundDrawablesRelative(icon, null, null, null);
-                        row.setCompoundDrawablePadding(dp(16));
-                        return row;
-                    }
-                };
-        new AlertDialog.Builder(this).setAdapter(menu, (dialog, which) -> actions.get(which).run.run())
-                .setNegativeButton(R.string.cancel, null).show();
+        ActionSheet panel = newSheet(getString(R.string.sheet_actions));
+        if (!selectable.isEmpty()) {
+            JSONObject content = parseContent(body);
+            String text = content.optString("text");
+            String quote = !text.isEmpty() ? text : "image".equals(content.optString("type"))
+                    ? I18n.t("Фото") : I18n.t("Голосовое сообщение");
+            addReactions(panel, peer, selectable, quote);
+        }
+        for (SwipeMessageLayout.Action action : actions) {
+            if (action.icon == R.drawable.ic_heart) continue;
+            if (action.icon == R.drawable.ic_delete) panel.divider();
+            panel.action(action.label, action.icon, action.run);
+        }
+        panel.show();
+    }
+
+    private ActionSheet newSheet(String title) {
+        if (sheet != null) sheet.dismiss();
+        ActionSheet next = new ActionSheet(this, title, themeText(), accentForLabel(), mutedText(),
+                "light".equals(themeName()));
+        next.setOnDismissListener(dialog -> { if (sheet == next) sheet = null; });
+        sheet = next;
+        return next;
     }
 
     private void focusComposer() {
         composer.requestFocus();
-        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                .showSoftInput(composer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        // Dismissing a panel returns window focus asynchronously. IME requests before it are lost.
+        if (composer.hasWindowFocus()) {
+            showComposerKeyboard();
+            return;
+        }
+        composer.getViewTreeObserver().addOnWindowFocusChangeListener(
+                new android.view.ViewTreeObserver.OnWindowFocusChangeListener() {
+                    @Override public void onWindowFocusChanged(boolean focused) {
+                        if (!focused) return;
+                        composer.getViewTreeObserver().removeOnWindowFocusChangeListener(this);
+                        showComposerKeyboard();
+                    }
+                });
+    }
+
+    private void showComposerKeyboard() {
+        composer.post(() -> {
+            if (composer.isShown() && composer.hasFocus() && composer.hasWindowFocus())
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .showSoftInput(composer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
     }
 
     private void chooseMessageReaction(String peer, String id, String quote) {
-        // Emoji replies use the same encrypted quote format as desktop, with no new metadata on the server.
-        String[] emoji = {"❤️", "👍", "😂", "🔥", "😮", "😢"};
-        new AlertDialog.Builder(this).setTitle(I18n.t("Реакция"))
-                .setItems(emoji, (dialog, which) -> {
-                    String body = encodeReply("text", logicalId(), emoji[which], id, quote);
-                    submit(Commands.send(peer, body));
-                    if (peer.equals(currentPeer)) addBubble(body, true);
-                }).setNegativeButton(R.string.cancel, null).show();
+        ActionSheet panel = newSheet(I18n.t("Реакция"));
+        addReactions(panel, peer, id, quote);
+        panel.show();
+    }
+
+    private void addReactions(ActionSheet panel, String peer, String id, String quote) {
+        panel.reactions(new String[]{"❤️", "👍", "😂", "🔥", "😮", "😢"}, emoji -> {
+            String body = encodeReply("text", logicalId(), emoji, id, quote);
+            submit(Commands.send(peer, body));
+            if (peer.equals(currentPeer)) addBubble(body, true);
+        });
     }
 
     private void forwardMessage(String body) {
+        forwardMessages(java.util.Collections.singletonList(body));
+    }
+
+    private void forwardMessages(List<String> bodies) {
         java.util.List<String> peers = new ArrayList<>(conversations.keySet());
         peers.removeIf(peer -> { JSONObject entry = directory.get(peer);
             return entry != null && "blocked".equals(entry.optString("standing")); });
         if (peers.isEmpty()) { toast(I18n.t("Сначала откройте чат с получателем")); return; }
         String[] labels = new String[peers.size()];
         for (int i = 0; i < peers.size(); i++) labels[i] = displayName(peers.get(i));
-        new AlertDialog.Builder(this).setTitle(I18n.t("Переслать в чат"))
-                .setItems(labels, (dialog, which) -> {
-                    try {
-                        JSONObject copy = new JSONObject(parseContent(body).toString());
-                        copy.put("id", logicalId()); copy.remove("reply");
-                        copy.put("forwarded", true);
-                        String fresh = CONTENT_PREFIX + copy;
-                        String peer = peers.get(which);
-                        submit(Commands.send(peer, fresh));
-                        if (peer.equals(currentPeer)) addBubble(fresh, true);
-                        toast(I18n.t("Добавлено в очередь отправки"));
-                    } catch (Exception error) { toast(I18n.t("Не удалось переслать сообщение")); }
-                }).setNegativeButton(R.string.cancel, null).show();
+        ActionSheet panel = newSheet(I18n.t("Переслать в чат"));
+        panel.options(labels, -1, which -> {
+            String peer = peers.get(which);
+            try {
+                for (String body : bodies) {
+                    JSONObject copy = new JSONObject(parseContent(body).toString());
+                    copy.put("id", logicalId());
+                    copy.remove("reply");
+                    copy.put("forwarded", true);
+                    String fresh = CONTENT_PREFIX + copy;
+                    submit(Commands.send(peer, fresh));
+                    if (peer.equals(currentPeer)) addBubble(fresh, true);
+                }
+                if (pickingMessages) finishPicking();
+                toast(I18n.t("Добавлено в очередь отправки"));
+            } catch (JSONException error) { toast(I18n.t("Не удалось переслать сообщение")); }
+        });
+        panel.show();
     }
 
     private void editMessage(String conversation, String id, String body) {
@@ -5322,12 +5444,22 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void chooseMessageDeletion(String conversation, String id, boolean outgoing) {
         String[] labels = outgoing ? new String[]{getString(R.string.delete_mine), getString(R.string.delete_both)}
                 : new String[]{getString(R.string.delete_mine)};
-        new AlertDialog.Builder(this).setTitle(I18n.t("Удалить сообщение?"))
-                .setItems(labels, (dialog, which) -> new AlertDialog.Builder(this)
-                        .setTitle(labels[which]).setMessage(which == 1 ? R.string.delete_both_hint : R.string.delete_mine_hint)
-                        .setPositiveButton(R.string.delete, (confirm, button) -> submit(Commands.deleteMessage(conversation, id, which == 1)))
-                        .setNegativeButton(R.string.cancel, null).show())
-                .setNegativeButton(R.string.cancel, null).show();
+        ActionSheet panel = newSheet(I18n.t("Удалить сообщение?"));
+        for (int i = 0; i < labels.length; i++) {
+            boolean both = i == 1;
+            String label = labels[i];
+            panel.action(label, R.drawable.ic_delete, () -> confirmDeletion(label,
+                    both ? R.string.delete_both_hint : R.string.delete_mine_hint,
+                    () -> submit(Commands.deleteMessage(conversation, id, both))));
+        }
+        panel.show();
+    }
+
+    private void confirmDeletion(String title, int hint, Runnable remove) {
+        ActionSheet panel = newSheet(title);
+        panel.explanation(getString(hint));
+        panel.action(getString(R.string.delete), R.drawable.ic_delete, remove);
+        panel.show();
     }
 
     private void onEdited(JSONObject event) {
@@ -5342,7 +5474,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 entry.timeline.set(i, replacement);
             }
         }
-        if (conversation.equals(conversations.get(currentPeer))) messageListAdapter.submit(entry.timeline);
+        if (conversation.equals(conversations.get(currentPeer))) submitTimeline(entry);
     }
 
     private void setReply(String id, String text) {
@@ -5966,7 +6098,11 @@ public final class MainActivity extends Activity implements Events.Listener {
                     continue;
                 }
                 if (!"voice".equals(content.optString("type"))) continue;
-                final int targetPosition = position;
+                int visiblePosition = 0;
+                while (visiblePosition < messageListAdapter.getCount()
+                        && messageListAdapter.getItem(visiblePosition) != item) visiblePosition++;
+                if (visiblePosition == messageListAdapter.getCount()) return null;
+                final int targetPosition = visiblePosition;
                 final String targetId = content.optString("id");
                 return () -> startVirtualizedVoice(targetPosition, targetId);
             }
@@ -6040,6 +6176,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     @Override
     public void onBackPressed() {
+        if (pickingMessages) { finishPicking(); return; }
         if (selectionMode != null) { selectionMode.finish(); return; }
         if (voiceRecorder != null) {
             // Первое «назад» во время записи отменяет её, а не закрывает экран.
@@ -6224,6 +6361,91 @@ public final class MainActivity extends Activity implements Events.Listener {
                 .format(new Date(timestamp));
     }
 
+    private void onCallHistory(JSONObject event) {
+        String conversation = event.optString("conversation");
+        ChatPage entry = pages.get(conversation);
+        JSONArray calls = event.optJSONArray("calls");
+        if (entry == null || calls == null) return;
+        if (calls.length() == 0 && entry.calls.isEmpty()) return;
+        entry.calls.clear();
+        for (int i = 0; i < calls.length(); i++) {
+            JSONObject call = calls.optJSONObject(i);
+            if (call == null || call.optLong("at") <= 0) continue;
+            TimelineItem marker = TimelineItem.separator(call.optLong("at"));
+            marker.callKind = call.optString("kind");
+            marker.callSeconds = call.optLong("seconds");
+            entry.calls.add(marker);
+        }
+        entry.calls.sort((a, b) -> Long.compare(a.timestamp, b.timestamp));
+        if (!conversation.equals(conversations.get(currentPeer)) || currentScreen != screenConversation) return;
+        boolean latest = messagesList.getLastVisiblePosition() >= messageListAdapter.getCount() - 2;
+        int first = messagesList.getFirstVisiblePosition();
+        View anchor = messagesList.getChildAt(0);
+        int top = anchor == null ? 0 : anchor.getTop();
+        TimelineItem pinned = anchor != null && first < messageListAdapter.getCount()
+                ? messageListAdapter.getItem(first) : null;
+        submitTimeline(entry);
+        if (latest) scrollToLatest(false);
+        else if (pinned != null) {
+            for (int i = 0; i < messageListAdapter.getCount(); i++) {
+                if (messageListAdapter.getItem(i) == pinned) {
+                    messagesList.setSelectionFromTop(i, top);
+                    break;
+                }
+            }
+        }
+    }
+
+    // Keep call markers out of message storage, cursor calculations, selection and read receipts.
+    private void submitTimeline(ChatPage page) {
+        if (page.calls.isEmpty()) {
+            messageListAdapter.submit(page.timeline);
+            return;
+        }
+        List<TimelineItem> rows = new ArrayList<>(page.timeline.size() + page.calls.size());
+        int index = 0;
+        if (page.hasMore && !page.timeline.isEmpty()) {
+            long oldest = page.timeline.get(0).timestamp;
+            while (index < page.calls.size() && page.calls.get(index).timestamp < oldest) index++;
+        }
+        Calendar previous = Calendar.getInstance();
+        Calendar current = Calendar.getInstance();
+        for (TimelineItem item : page.timeline) {
+            if (item.separator) continue;
+            while (index < page.calls.size() && page.calls.get(index).timestamp <= item.timestamp)
+                appendDated(rows, page.calls.get(index++), previous, current);
+            appendDated(rows, item, previous, current);
+        }
+        while (index < page.calls.size()) appendDated(rows, page.calls.get(index++), previous, current);
+        messageListAdapter.submit(rows);
+    }
+
+    private void appendDated(List<TimelineItem> rows, TimelineItem item, Calendar previous, Calendar current) {
+        current.setTimeInMillis(item.timestamp);
+        if (rows.isEmpty() || !sameDay(previous, current)) rows.add(TimelineItem.separator(item.timestamp));
+        rows.add(item);
+        previous.setTimeInMillis(item.timestamp);
+    }
+
+    private View callSeparator(TimelineItem item, View recycled) {
+        int label;
+        switch (item.callKind) {
+            case "incoming": label = R.string.log_incoming; break;
+            case "outgoing": label = R.string.log_outgoing; break;
+            case "declined": label = R.string.log_declined; break;
+            case "busy": label = R.string.log_busy; break;
+            case "missed": label = R.string.log_missed; break;
+            case "unanswered": label = R.string.log_unanswered; break;
+            default: label = R.string.log_failed;
+        }
+        String text = getString(label) + "  ·  " + new SimpleDateFormat("HH:mm", Locale.getDefault())
+                .format(new Date(item.timestamp));
+        if (item.callSeconds > 0) text += "  ·  " + android.text.format.DateUtils.formatElapsedTime(item.callSeconds);
+        int color = label == R.string.log_missed || label == R.string.log_failed
+                ? ("light".equals(themeName()) ? 0xffbb2837 : 0xffff8890) : accentForLabel();
+        return timelinePill(text, "call:" + item.timestamp, recycled, color);
+    }
+
     private View dateSeparator(long timestamp, View recycled) {
         Calendar now = Calendar.getInstance();
         Calendar then = Calendar.getInstance();
@@ -6239,6 +6461,10 @@ public final class MainActivity extends Activity implements Events.Listener {
                             ? "d MMMM" : "d MMMM yyyy", Locale.getDefault())
                             .format(new Date(timestamp));
         }
+        return timelinePill(label, dateKey(timestamp), recycled, 0);
+    }
+
+    private View timelinePill(String label, String tag, View recycled, int phoneTint) {
         FrameLayout row = recycled instanceof FrameLayout
                 ? (FrameLayout) recycled : new FrameLayout(this);
         row.removeAllViews();
@@ -6250,11 +6476,19 @@ public final class MainActivity extends Activity implements Events.Listener {
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(12), dp(5), dp(12), dp(5));
         GradientDrawable background = new GradientDrawable();
-        background.setColor("light".equals(themeName()) ? 0xDDECECE8 : 0xDD151517);
-        background.setStroke(dp(1), getColor(R.color.valanium_line));
+        background.setColor("light".equals(themeName()) ? 0xeff1f2f5 : 0xef202024);
         background.setCornerRadius(dp(999));
         view.setBackground(background);
-        view.setTag(dateKey(timestamp));
+        view.setTag(tag);
+        view.setTypeface(getResources().getFont(R.font.inter_medium));
+        if (phoneTint != 0) {
+            Drawable phone = getDrawable(R.drawable.ic_messenger_phone).mutate();
+            phone.setTint(phoneTint);
+            phone.setBounds(0, 0, dp(13), dp(13));
+            view.setCompoundDrawablesRelative(phone, null, null, null);
+            view.setCompoundDrawablePadding(dp(6));
+            view.setTextColor(mutedText());
+        }
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL);
@@ -6488,12 +6722,13 @@ public final class MainActivity extends Activity implements Events.Listener {
      * что и в настройках, попадает под палец и подписывается целиком.
      */
     private void renderPrivacySections() {
-        findViewById(R.id.privacy_maximize).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle(R.string.privacy_maximum_title)
-                .setMessage(R.string.privacy_maximum_hint)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.maximum_enable, (dialog, which) -> applyMaximumPrivacy())
-                .show());
+        findViewById(R.id.privacy_maximize).setOnClickListener(v -> {
+            ActionSheet panel = newSheet(getString(R.string.privacy_maximum_title));
+            panel.explanation(getString(R.string.privacy_maximum_hint));
+            panel.action(getString(R.string.maximum_enable), R.drawable.ic_shield, this::applyMaximumPrivacy);
+            panel.action(getString(R.string.cancel), R.drawable.ic_sheet_close, () -> {});
+            panel.show();
+        });
         LinearLayout host = findViewById(R.id.privacy_sections);
         host.removeAllViews();
         int index = 0;
@@ -6612,15 +6847,16 @@ public final class MainActivity extends Activity implements Events.Listener {
         hint.setText(I18n.t(spec[2]));
         applyThemeText(row);
         value.setTextColor(accentForLabel());
-        row.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setSingleChoiceItems(choices, java.util.Arrays.asList(scopes).indexOf(current), (dialog, index) -> {
-                    dialog.dismiss();
-                    if (!scopes[index].equals(current)) setScope(key, scopes[index]);
-                })
-                .setNeutralButton(R.string.exceptions, (dialog, which) -> showExceptions(key, title))
-                .setNegativeButton(R.string.cancel, null)
-                .show());
+        row.setOnClickListener(v -> {
+            ActionSheet panel = newSheet(title);
+            panel.options(choices, java.util.Arrays.asList(scopes).indexOf(current), index -> {
+                if (!scopes[index].equals(current)) setScope(key, scopes[index]);
+            });
+            panel.divider();
+            panel.action(getString(R.string.exceptions), R.drawable.ic_messenger_person,
+                    () -> showExceptions(key, title));
+            panel.show();
+        });
         return row;
     }
 
@@ -6670,7 +6906,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
 
         String[] names = new String[peers.size()];
-        boolean[] checked = new boolean[peers.size()];
         String[] devices = peers.toArray(new String[0]);
         for (int i = 0; i < devices.length; i++) {
             String state = contains(rule.optJSONArray("deny"), devices[i]) ? I18n.t(" — никогда")
@@ -6678,24 +6913,28 @@ public final class MainActivity extends Activity implements Events.Listener {
             names[i] = displayName(devices[i]) + state;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(title + " · " + getString(R.string.exceptions))
-                .setItems(names, (dialog, which) -> cycleException(key, devices[which]))
-                .setNegativeButton(I18n.t("Закрыть"), null)
-                .show();
+        ActionSheet panel = newSheet(title + " · " + getString(R.string.exceptions));
+        panel.options(names, -1, index -> {
+            String device = devices[index];
+            int selected = contains(rule.optJSONArray("deny"), device) ? 2
+                    : contains(rule.optJSONArray("allow"), device) ? 1 : 0;
+            ActionSheet choice = newSheet(displayName(device));
+            choice.options(new String[]{getString(R.string.rule_default), getString(R.string.rule_allow),
+                    getString(R.string.rule_deny)}, selected, mode -> {
+                if (mode != selected) setException(key, device, mode);
+            });
+            choice.show();
+        });
+        panel.show();
     }
 
-    /** По кругу: по правилу → всегда → никогда → по правилу. */
-    private void cycleException(String key, String device) {
+    private void setException(String key, String device, int mode) {
         JSONObject rule = privacy.optJSONObject(key);
         if (rule == null) return;
-        boolean allowed = contains(rule.optJSONArray("allow"), device);
-        boolean denied = contains(rule.optJSONArray("deny"), device);
-
         JSONArray allow = without(rule.optJSONArray("allow"), device);
         JSONArray deny = without(rule.optJSONArray("deny"), device);
-        if (!allowed && !denied) allow.put(device);
-        else if (allowed) deny.put(device);
+        if (mode == 1) allow.put(device);
+        if (mode == 2) deny.put(device);
 
         try {
             rule.put("allow", allow);

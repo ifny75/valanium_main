@@ -524,4 +524,10 @@
         <item name="android:layout_marginStart">48dp</item>
         <item name="android:background">@color/valanium_line</item>
     </style>
+    <style name="Valanium.PickButton" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">13dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
 </resources>
