@@ -502,7 +502,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.open_chat).setOnClickListener(v -> openNewChat());
         myDevice.setOnClickListener(v -> copyDevice());
         myChatCode.setOnClickListener(v -> copyChatCode());
-        profileChatCode.setOnClickListener(v -> copyChatCode());
+        findViewById(R.id.profile_edit).setOnClickListener(v -> editDisplayName(myDeviceHex, true));
+        findViewById(R.id.profile_share).setOnClickListener(v -> findViewById(R.id.account_share).performClick());
         findViewById(R.id.chat_back).setOnClickListener(v -> goBack());
         findViewById(R.id.pick_cancel).setOnClickListener(v -> finishPicking());
         findViewById(R.id.pick_copy).setOnClickListener(v -> copyPicked());
@@ -554,7 +555,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.open_emblem).setOnClickListener(v -> chooseEmblem());
         findViewById(R.id.open_profile_color).setOnClickListener(v -> chooseProfileColor());
         findViewById(R.id.open_fingerprint).setOnClickListener(v -> showFingerprint());
-        findViewById(R.id.copy_chat_code_row).setOnClickListener(v -> copyChatCode());
+        profileChatCode.setOnClickListener(v -> copyChatCode());
         findViewById(R.id.copy_device_row).setOnClickListener(v -> copyDevice());
         findViewById(R.id.copy_identity_row).setOnClickListener(v -> {
             if (myIdentityHex.isEmpty()) return;
@@ -1183,7 +1184,10 @@ public final class MainActivity extends Activity implements Events.Listener {
             String dev = preferences.getString("dev_server", "");
             if (!dev.isEmpty()) return dev;
         }
-        String mode = preferences.getString(TRANSPORT_KEY, "onion");
+        return routeUrl(preferences.getString(TRANSPORT_KEY, "onion"));
+    }
+
+    static String routeUrl(String mode) {
         if ("multihop".equals(mode)) return SERVER_BASIC_URL;
         if ("onion".equals(mode)) return SERVER_ONION_URL;
         if ("basic".equals(mode)) return SERVER_BASIC_URL;
@@ -1204,6 +1208,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void configureTransport() {
         RoutingView routes = findViewById(R.id.transport_mode);
+        routes.attachPath(findViewById(R.id.route_path));
         routes.setMode(appearancePreferences.getString(TRANSPORT_KEY, "onion"));
         routes.setOnModeChangedListener(mode -> {
             if (mode.equals(appearancePreferences.getString(TRANSPORT_KEY, "onion"))) return;
@@ -1325,10 +1330,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         TextView state = findViewById(R.id.connection_state);
         if (state == null || appearancePreferences == null) return;
         String mode = appearancePreferences.getString(TRANSPORT_KEY, "onion");
+        ((RoutingView) findViewById(R.id.transport_mode)).setMode(mode);
         String route;
         String privacy;
         if ("basic".equals(mode)) {
-            route = getString(R.string.route_basic_summary);
+            route = getString(R.string.transport_basic_title);
             privacy = getString(R.string.route_basic_privacy);
         } else if ("multihop".equals(mode)) {
             String hop = appearancePreferences.getString(HOP_KEY, "");
@@ -1339,10 +1345,10 @@ public final class MainActivity extends Activity implements Events.Listener {
                             Character.toUpperCase(hop.charAt(0)) + hop.substring(1));
             privacy = getString(R.string.route_multihop_privacy);
         } else if ("onion".equals(mode)) {
-            route = getString(R.string.route_onion_summary);
+            route = getString(R.string.transport_onion_title);
             privacy = getString(R.string.route_onion_privacy);
         } else {
-            route = getString(R.string.route_auto_summary);
+            route = getString(R.string.transport_auto_title);
             privacy = getString(R.string.route_auto_privacy);
         }
         state.setText(statusText.isEmpty() ? getString(R.string.status_connecting) : statusText);
@@ -1507,6 +1513,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         ((ImageView) findViewById(R.id.entry_route_icon)).setImageTintList(ColorStateList.valueOf(themeText()));
         newPeer.setTextColor(themeText());
         newPeer.setHintTextColor(dimText());
+        findViewById(R.id.call_peer).setPadding(dp(13), dp(13), dp(13), dp(13));
         for (int id : new int[]{R.id.chat_logo, R.id.open_settings, R.id.open_chat,
                 R.id.settings_back, R.id.profile_back, R.id.entry_logo,
                 R.id.recover_back, R.id.security_back, R.id.privacy_back, R.id.privacy_section_back,
@@ -1960,7 +1967,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void applyAccent() {
         int accent = accentColor();
-        ((RoutingView) findViewById(R.id.transport_mode)).setAccentColor(accent);
+        ((RoutingView) findViewById(R.id.transport_mode)).setPalette(accentForLabel(), themeText(), mutedText());
         Switch privateRegistration = findViewById(R.id.entry_tor_only);
         privateRegistration.setThumbTintList(new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
@@ -1973,7 +1980,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (chatListAdapter != null) chatListAdapter.notifyDataSetChanged();
         if (requestListAdapter != null) requestListAdapter.notifyDataSetChanged();
         showList(requestList.getVisibility() == View.VISIBLE ? LIST_REQUESTS : LIST_CHATS);
-        int text = Color.luminance(accent) > .4 ? Color.rgb(16, 16, 16) : Color.WHITE;
+        int text = outgoingText();
         for (int id : new int[]{R.id.migrate, R.id.entry_submit,
                 R.id.recover_submit}) {
             Button button = findViewById(id);
@@ -1981,6 +1988,20 @@ public final class MainActivity extends Activity implements Events.Listener {
             button.setTextColor(text);
         }
         applyPreferencePreview();
+        for (int id : new int[]{R.id.profile_edit, R.id.profile_share, R.id.privacy_maximize}) {
+            Button button = findViewById(id);
+            button.setBackgroundTintList(null);
+            button.setBackground(pill((accent & 0x00ffffff) | 0x24000000, 0));
+            button.setTextColor(accentForLabel());
+        }
+        Drawable copy = getDrawable(R.drawable.ic_copy).mutate();
+        copy.setBounds(0, 0, dp(16), dp(16));
+        copy.setTint(mutedText());
+        profileChatCode.setCompoundDrawablesRelative(null, null, copy, null);
+        android.widget.ImageButton upload = findViewById(R.id.avatar_upload);
+        upload.setBackground(new android.graphics.drawable.InsetDrawable(pill(accent, themePanel()), dp(6)));
+        upload.setPadding(dp(15), dp(15), dp(15), dp(15));
+        upload.setImageTintList(ColorStateList.valueOf(text));
         messageTextSize.setProgressTintList(ColorStateList.valueOf(accent));
         messageWidth.setProgressTintList(ColorStateList.valueOf(accent));
         interfaceScale.setProgressTintList(ColorStateList.valueOf(accent));
@@ -2359,11 +2380,9 @@ public final class MainActivity extends Activity implements Events.Listener {
             android.content.SharedPreferences preferences = getSharedPreferences("notification_privacy", MODE_PRIVATE);
             int current = preferences.getInt("content_mode", 0);
             if (current < 0 || current >= labels.length) current = 0;
-            new AlertDialog.Builder(this).setTitle(R.string.notification_content_mode)
-                    .setSingleChoiceItems(labels, current, (dialog, which) -> {
-                        preferences.edit().putInt("content_mode", which).apply();
-                        dialog.dismiss();
-                    }).setNegativeButton(R.string.cancel, null).show();
+            ActionSheet panel = newSheet(getString(R.string.notification_content_mode));
+            panel.options(labels, current, which -> preferences.edit().putInt("content_mode", which).apply());
+            panel.show();
         });
         LocalSecretStore secrets = new LocalSecretStore(this);
         Switch lock = findViewById(R.id.app_lock);
@@ -2803,11 +2822,13 @@ public final class MainActivity extends Activity implements Events.Listener {
                 String[] modes={"persistent","periodic","foreground"};
                 String[] labels={I18n.t("Постоянно с уведомлением"),I18n.t("Периодически, около 15 минут"),I18n.t("Только при открытом приложении")};
                 int selected=java.util.Arrays.asList(modes).indexOf(BackgroundDelivery.mode(this));
-                new AlertDialog.Builder(this).setTitle(I18n.t("Фоновая доставка")).setSingleChoiceItems(labels,selected,(dialog,which)->{
-                    appearancePreferences.edit().putString("background_delivery",modes[which]).apply();BackgroundDelivery.schedule(this);
-                    if("persistent".equals(modes[which])&&ValaniumService.core().isOpen())startEventDelivery();
-                    dialog.dismiss();
-                }).setNegativeButton(I18n.t("Отмена"),null).show();
+                ActionSheet panel = newSheet(I18n.t("Фоновая доставка"));
+                panel.options(labels, selected, which -> {
+                    appearancePreferences.edit().putString("background_delivery", modes[which]).apply();
+                    BackgroundDelivery.schedule(this);
+                    if ("persistent".equals(modes[which]) && ValaniumService.core().isOpen()) startEventDelivery();
+                });
+                panel.show();
         });
         findViewById(R.id.account_diagnostics).setOnClickListener(v->{diagnosticsRequested=true;submit("{\"type\":\"diagnostics\"}");});
         findViewById(R.id.account_share).setOnClickListener(v -> {
@@ -3248,7 +3269,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 deliveryOnline = true;
                 if (messageListAdapter != null) messageListAdapter.notifyDataSetChanged();
                 admin = event.optBoolean("admin");
-                findViewById(R.id.open_admin).setVisibility(admin ? View.VISIBLE : View.GONE);
+                findViewById(R.id.admin_group).setVisibility(admin ? View.VISIBLE : View.GONE);
                 if (currentScreen == screenBoot || currentScreen == screenEntry || currentScreen == screenRecover) {
                     show(screenChat);
                 }
@@ -3261,6 +3282,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             case "connected":
                 profilesSupported = event.optBoolean("profiles");
                 decorSupported = event.optBoolean("decor");
+                findViewById(R.id.profile_decor).setVisibility(decorSupported ? View.VISIBLE : View.GONE);
                 setStatus(getString(R.string.status_connecting));
                 break;
             case "disconnected":
@@ -3381,7 +3403,9 @@ public final class MainActivity extends Activity implements Events.Listener {
                     diagnosticsRequested=false;JSONObject report=event.optJSONObject("report");StringBuilder text=new StringBuilder();
                     String[][] stages={{"connection","Подключение"},{"authentication","Авторизация"},{"queue","Очередь"},{"acknowledgement","Подтверждение сервера"}};
                     for(String[] stage:stages){JSONObject values=report==null?null:report.optJSONObject(stage[0]);if(values!=null)text.append(I18n.t(stage[1])).append(": ").append(values.optLong("last_ms")).append(" ms · p50 ").append(values.optLong("p50_ms")).append(" · p95 ").append(values.optLong("p95_ms")).append('\n');}
-                    new AlertDialog.Builder(this).setTitle(I18n.t("Задержки доставки")).setMessage(text.length()==0?I18n.t("Замеров пока нет"):text.toString()).setPositiveButton("OK",null).show();
+                    ActionSheet diagnostics = newSheet(getString(R.string.diagnostics_action));
+                    diagnostics.explanation(text.length() == 0 ? I18n.t("Замеров пока нет") : text.toString().trim());
+                    diagnostics.show();
                 }
                 break;
             case "admin":
@@ -3678,8 +3702,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             myColor = optText(event, "color");
             myChatCode.setText(profile.chatCode);
             if (currentScreen == screenSettings) renderSettingsSummary();
-            profileChatCode.setText(profile.chatCode);
-            applyAvatar(profileAvatar, profile, "ME", myDeviceHex);
             renderOwnProfile();
         }
         if (profile.chatCode.equals(pendingChatCode)) {
@@ -3967,12 +3989,21 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (call) {
             holder.time.setVisibility(View.GONE);
             holder.subtitle.setText(R.string.call_action);
-            holder.badge.setBackground(getDrawable(R.drawable.ic_messenger_phone).mutate());
-            holder.badge.getBackground().setTint(themeText());
-            row.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setTitle(displayName(peer)).setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.call_action, (dialog, which) -> callUi.start(peer)).show());
-            installPressFeedback(row);
+            holder.badge.setBackground(pill("light".equals(themeName()) ? 0xfff0f1f5 : 0xff1e1e23, 0));
+            holder.badge.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+            Drawable phone = getDrawable(R.drawable.ic_messenger_phone).mutate();
+            phone.setTint(themeText());
+            phone.setBounds(0, 0, dp(16), dp(16));
+            holder.badge.setCompoundDrawables(null, phone, null, null);
+            holder.badge.setGravity(Gravity.CENTER_HORIZONTAL);
+            holder.badge.setPadding(0, dp(10), 0, 0);
+            holder.badge.setIncludeFontPadding(false);
+            row.setOnClickListener(v -> {
+                ActionSheet panel = newSheet(displayName(peer));
+                panel.action(getString(R.string.call_action), R.drawable.ic_messenger_phone, () -> callUi.start(peer));
+                panel.action(getString(R.string.profile), R.drawable.ic_messenger_person, () -> showPeerCard(peer));
+                panel.show();
+            });
             return row;
         }
         holder.subtitle.setText(previewText(preview));
@@ -4003,7 +4034,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             else selectPeer(peer);
         });
         row.setOnLongClickListener(v -> { toggleSelection(peer, true); return true; });
-        installPressFeedback(row);
         return row;
     }
 
@@ -4133,7 +4163,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             boolean active = index++ == selected;
             findViewById(tab[0]).setSelected(active);
             int color = active ? themeText() : mutedText();
-            ((ImageView) findViewById(tab[1])).setImageTintList(ColorStateList.valueOf(color));
+            ((TabGlyph) findViewById(tab[1])).select(active, color, motionEnabled() && tabBar.isShown());
             ((TextView) findViewById(tab[2])).setTextColor(color);
         }
     }
@@ -4181,7 +4211,10 @@ public final class MainActivity extends Activity implements Events.Listener {
                 ? R.string.theme_light : "black".equals(themeName()) ? R.string.theme_black : R.string.theme_dark);
         Locale language = I18n.locale(this);
         String display = language.getDisplayLanguage(language);
-        ((TextView) findViewById(R.id.settings_language)).setText(display.substring(0, 1).toUpperCase(language) + display.substring(1));
+        ((TextView) findViewById(R.id.settings_language)).setText(
+                "auto".equals(appearancePreferences.getString("language", "auto"))
+                        ? getString(R.string.language_auto)
+                        : display.substring(0, 1).toUpperCase(language) + display.substring(1));
         String mode = appearancePreferences.getString(TRANSPORT_KEY, "onion");
         ((TextView) findViewById(R.id.settings_route)).setText("onion".equals(mode) ? R.string.transport_onion_title
                 : "basic".equals(mode) ? R.string.transport_basic_title : "multihop".equals(mode)
@@ -4218,6 +4251,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         // Show a back arrow only when there is a previous screen.
         View settingsBack = findViewById(R.id.settings_back);
         if (settingsBack != null) settingsBack.setVisibility(history.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        if (screen == screenProfile) renderOwnProfile();
         View profileBack = findViewById(R.id.profile_back);
         if (profileBack != null) profileBack.setVisibility(
                 screen == screenProfile && !history.isEmpty() ? View.VISIBLE : View.INVISIBLE);
@@ -4320,7 +4354,14 @@ public final class MainActivity extends Activity implements Events.Listener {
      * applyAccent).
      */
     private void installPressFeedback(View view) {
-        boolean textInput = view instanceof EditText || view instanceof Switch
+        // Scroll containers must never scale or fade under a finger. Leave clicks to their children.
+        if (view instanceof android.widget.AbsListView || view instanceof ScrollView
+                || view instanceof android.widget.HorizontalScrollView) {
+            view.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            if (view instanceof android.widget.AbsListView) return;
+        }
+        boolean textInput = view instanceof ScrollView || view instanceof android.widget.HorizontalScrollView
+                || view instanceof EditText || view instanceof Switch
                 || view instanceof SeekBar;
         if (!textInput && (view instanceof Button || view instanceof android.widget.ImageButton
                 || view.isClickable())) {
@@ -4365,7 +4406,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         myDevice.setText(shortHex(device));
         // Keep the profile placeholder stable offline.
         if (!profiles.containsKey(device)) {
-            applyAvatar(profileAvatar, null, "ME", device);
+            applyAvatar(profileAvatar, null, initials(getString(R.string.profile_account_title)), device);
         }
     }
 
@@ -4682,16 +4723,18 @@ public final class MainActivity extends Activity implements Events.Listener {
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
         input.setText(own ? (profiles.get(device) == null ? "" : profiles.get(device).displayName)
                 : (directory.get(device) == null ? "" : optText(directory.get(device), "display_name")));
-        new AlertDialog.Builder(this).setTitle(own ? R.string.display_name_title : R.string.contact_alias_title)
-                .setMessage(own ? R.string.display_name_hint : R.string.contact_alias_hint)
-                .setView(input).setPositiveButton(R.string.ok, (dialog, which) -> {
-                    try {
-                        JSONObject command = new JSONObject().put("type", own ? "profile_name" : "contact_name")
-                                .put("name", input.getText().toString());
-                        if (!own) command.put("device", device);
-                        submit(command.toString());
-                    } catch (JSONException ignored) {}
-                }).setNegativeButton(R.string.cancel, null).show();
+        ActionSheet panel = newSheet(getString(own ? R.string.display_name_title : R.string.contact_alias_title));
+        panel.explanation(getString(own ? R.string.display_name_hint : R.string.contact_alias_hint));
+        panel.input(input);
+        panel.action(getString(R.string.profile_save), R.drawable.ic_messenger_check, () -> {
+            try {
+                JSONObject command = new JSONObject().put("type", own ? "profile_name" : "contact_name")
+                        .put("name", input.getText().toString());
+                if (!own) command.put("device", device);
+                submit(command.toString());
+            } catch (JSONException ignored) {}
+        });
+        panel.show();
     }
 
     private String displayName(String peer) {
@@ -4728,7 +4771,8 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void applyAvatar(TextView view, Profile profile, String fallback, String seed) {
         view.setTextColor(Color.WHITE);
-        int tint = 0;
+        int tint = profile == null ? 0 : profileColor(profile.color);
+        if (tint != 0 && Color.luminance(tint) > .3) view.setTextColor(0xff141418);
         if (profile == null || profile.avatarBase64.isEmpty()) {
             view.setText(fallback);
             view.setBackground(avatarPlaceholder(tint, seed));
@@ -5494,16 +5538,13 @@ public final class MainActivity extends Activity implements Events.Listener {
         JSONObject entry = directory.get(device);
         String standing = entry == null ? "" : entry.optString("standing");
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(4), dp(8), dp(4), 0);
-
+        ActionSheet panel = newSheet(getString(R.string.profile));
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(6), dp(12), dp(12));
         TextView avatar = new TextView(this);
         avatar.setGravity(Gravity.CENTER);
-        avatar.setTextColor(Color.WHITE);
-        avatar.setTextSize(18);
+        avatar.setTextSize(20);
         avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(64), dp(64)));
         applyAvatar(avatar, profile, initials(displayName(device)), device);
         if (profile != null && !profile.avatarBase64.isEmpty()) {
@@ -5519,75 +5560,38 @@ public final class MainActivity extends Activity implements Events.Listener {
         identityParams.leftMargin = dp(14);
         identity.setLayoutParams(identityParams);
         TextView name = peerCardText(displayName(device), 17, themeText());
-        name.setOnClickListener(v -> editDisplayName(device, false));
         name.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         identity.addView(name);
         if (profile != null && !profile.displayName.isEmpty() && !profile.displayName.equals(displayName(device))) {
-            identity.addView(peerCardText(profile.displayName, 12, getColor(R.color.valanium_muted)));
+            TextView original = peerCardText(profile.displayName, 12, mutedText());
+            original.setMaxLines(2);
+            original.setEllipsize(TextUtils.TruncateAt.END);
+            identity.addView(original);
         }
-        String chatCode = profile != null && !profile.chatCode.isEmpty() ? profile.chatCode : shortHex(device);
-        TextView codeLabel = peerCardText(chatCode, 12, mutedText());
-        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        codeParams.topMargin = dp(3);
-        codeLabel.setLayoutParams(codeParams);
-        identity.addView(codeLabel);
-        TextView relation = peerCardText(standingLabel(standing), 11,
-                "contact".equals(standing) ? getColor(R.color.valanium_green)
-                        : dimText());
-        LinearLayout.LayoutParams relationParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        relationParams.topMargin = dp(4);
-        relation.setLayoutParams(relationParams);
-        identity.addView(relation);
+        String code = profile == null ? "" : profile.chatCode;
+        if (!code.isEmpty() && !code.equals(displayName(device)))
+            identity.addView(peerCardText(code, 13, mutedText()));
+        String relation = standingLabel(standing);
+        if (!shortHex(device).equals(displayName(device))) relation += " · " + shortHex(device);
+        identity.addView(peerCardText(relation, 12, mutedText()));
         header.addView(identity);
-        card.addView(header);
-
-        LinearLayout details = new LinearLayout(this);
-        details.setOrientation(LinearLayout.VERTICAL);
-        details.setPadding(dp(14), dp(10), dp(14), dp(10));
-        details.setBackgroundResource(R.drawable.input_glass);
-        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        detailsParams.topMargin = dp(16);
-        details.setLayoutParams(detailsParams);
-        if (profile != null && profile.chatCode != null && !profile.chatCode.isEmpty()) {
-            details.addView(peerDetail(I18n.t("Код для чата"), profile.chatCode, false));
-        }
-        details.addView(peerDetail(I18n.t("Устройство"), shortHex(device), true));
-        card.addView(details);
-
-        List<Bitmap> media = conversationImages(device);
-        if (!media.isEmpty()) {
-            Button gallery = new Button(this, null, 0, R.style.Valanium_Button_Dark);
-            gallery.setText(I18n.t("Фото в диалоге · ") + media.size());
-            LinearLayout.LayoutParams galleryParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-            galleryParams.topMargin = dp(10);
-            gallery.setLayoutParams(galleryParams);
-            gallery.setOnClickListener(v -> showMediaGallery(device));
-            card.addView(gallery);
-        }
-
-        TextView privacy = peerCardText(I18n.t("Данные показаны только в рамках текущего сеанса"),
-                10, dimText());
-        privacy.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams privacyParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        privacyParams.topMargin = dp(10);
-        privacy.setLayoutParams(privacyParams);
-        card.addView(privacy);
-
+        panel.content(header);
+        panel.divider();
+        panel.action(getString(R.string.contact_alias_title), R.drawable.ic_edit, () -> editDisplayName(device, false));
+        int count = conversationImages(device).size();
+        if (count > 0) panel.action(I18n.t("Фото в диалоге · ") + count, R.drawable.ic_messenger_photo,
+                () -> showMediaGallery(device));
+        panel.action(getString(R.string.verify_keys), R.drawable.ic_shield, () -> submit(Commands.verify(device)));
         boolean isContact = "contact".equals(standing);
-        new AlertDialog.Builder(this)
-                .setView(card)
-                .setPositiveButton(isContact ? R.string.remove_contact : R.string.add_contact,
-                        (dialog, which) -> submit(Commands.directorySet(device, isContact ? "approved" : "contact")))
-                .setNeutralButton(R.string.verify_keys, (dialog, which) -> submit(Commands.verify(device)))
-                .setNegativeButton(I18n.t("Ещё"), (dialog, which) -> showPeerActions(device))
-                .show();
+        if (!"blocked".equals(standing)) {
+            panel.action(getString(isContact ? R.string.remove_contact : R.string.add_contact),
+                    R.drawable.ic_messenger_person,
+                    () -> submit(Commands.directorySet(device, isContact ? "approved" : "contact")));
+        }
+        panel.action(I18n.t("Ещё"), R.drawable.ic_settings, () -> showPeerActions(device));
+        panel.show();
     }
 
     private TextView peerCardText(String value, int sp, int color) {
@@ -5596,22 +5600,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         view.setTextSize(sp);
         view.setTextColor(color);
         return view;
-    }
-
-    private View peerDetail(String label, String value, boolean mono) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(5), 0, dp(5));
-        TextView title = peerCardText(label, 11, mutedText());
-        title.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(title);
-        TextView content = peerCardText(value, 11, themeText());
-        if (mono) content.setTypeface(android.graphics.Typeface.MONOSPACE);
-        content.setMaxLines(1);
-        content.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        row.addView(content);
-        return row;
     }
 
     private List<Bitmap> conversationImages(String device) {
@@ -5644,8 +5632,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         int columns = Math.min(3, images.size());
         grid.setColumnCount(columns);
         grid.setPadding(dp(6), dp(6), dp(6), dp(6));
-        int side = columns == 1 ? dp(220) : columns == 2 ? dp(150)
-                : (getResources().getDisplayMetrics().widthPixels - dp(92)) / 3;
+        int available = Math.min(dp(540), getResources().getDisplayMetrics().widthPixels) - dp(92);
+        int side = Math.min(dp(columns == 1 ? 220 : 150), available / columns);
         for (Bitmap bitmap : images) {
             ImageView image = new ImageView(this);
             image.setImageBitmap(bitmap);
@@ -5668,14 +5656,9 @@ public final class MainActivity extends Activity implements Events.Listener {
         LinearLayout galleryRoot = new LinearLayout(this);
         galleryRoot.setGravity(Gravity.CENTER_HORIZONTAL);
         galleryRoot.addView(grid);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(galleryRoot, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(this)
-                .setTitle(I18n.t("Фото · ") + images.size())
-                .setView(scroll)
-                .setNegativeButton(R.string.close, null)
-                .show();
+        ActionSheet panel = newSheet(I18n.t("Фото · ") + images.size());
+        panel.content(galleryRoot);
+        panel.show();
     }
 
     private String standingLabel(String standing) {
@@ -5689,54 +5672,35 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void showPeerActions(String device) {
-        CharSequence[] items = {
-                getString(R.string.clear_chat),
-                getString(R.string.delete_chat),
-                getString(R.string.block),
-                I18n.t("Восстановить доставку"),
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(displayName(device))
-                .setItems(items, (dialog, which) -> {
-                    String conversation = conversations.get(device);
-                    switch (which) {
-                        case 0:
-                            confirm(I18n.t("Очистить переписку?"),
-                                    I18n.t("Сообщения исчезнут с этого устройства. У собеседника они останутся."),
-                                    () -> {
-                                        if (conversation != null) submit(Commands.clearConversation(conversation));
-                                    });
-                            break;
-                        case 1:
-                            confirm(I18n.t("Удалить чат?"),
-                                    I18n.t("Переписка и сама беседа исчезнут с этого устройства."),
-                                    () -> {
-                                        if (conversation != null) submit(Commands.deleteConversation(conversation));
-                                    });
-                            break;
-                        case 3:
-                            confirm(I18n.t("Восстановить доставку?"),
-                                    I18n.t("Будет создан новый защищённый канал с тем же собеседником. Аккаунт и история сохранятся. Непрочитанные старые сообщения может потребоваться отправить повторно."),
-                                    () -> { try { submit(new JSONObject().put("type","repair_channel").put("recipient_device",device).toString()); } catch (Exception ignored) {} });
-                            break;
-                        default:
-                            confirm(I18n.t("Заблокировать?"),
-                                    I18n.t("Его сообщения перестанут приходить и не будут сохраняться."),
-                                    () -> submit(Commands.directorySet(device, "blocked")));
-                            break;
-                    }
-                })
-                .show();
+        String conversation = conversations.get(device);
+        ActionSheet panel = newSheet(displayName(device));
+        panel.action(I18n.t("Восстановить доставку"), R.drawable.ic_network, () ->
+                confirm(I18n.t("Восстановить доставку?"),
+                        I18n.t("Будет создан новый защищённый канал с тем же собеседником. Аккаунт и история сохранятся. Непрочитанные старые сообщения может потребоваться отправить повторно."),
+                        () -> { try { submit(new JSONObject().put("type","repair_channel").put("recipient_device",device).toString()); } catch (JSONException ignored) {} }));
+        panel.divider();
+        panel.action(getString(R.string.clear_chat), R.drawable.ic_delete, () ->
+                confirm(I18n.t("Очистить переписку?"),
+                        I18n.t("Сообщения исчезнут с этого устройства. У собеседника они останутся."),
+                        () -> { if (conversation != null) submit(Commands.clearConversation(conversation)); }));
+        panel.action(getString(R.string.delete_chat), R.drawable.ic_delete, () ->
+                confirm(I18n.t("Удалить чат?"),
+                        I18n.t("Переписка и сама беседа исчезнут с этого устройства."),
+                        () -> { if (conversation != null) submit(Commands.deleteConversation(conversation)); }));
+        panel.action(getString(R.string.block), R.drawable.ic_messenger_lock, () ->
+                confirm(I18n.t("Заблокировать?"),
+                        I18n.t("Его сообщения перестанут приходить и не будут сохраняться."),
+                        () -> submit(Commands.directorySet(device, "blocked"))));
+        panel.show();
     }
 
     /** Подтверждение необратимого действия. */
     private void confirm(String title, String detail, Runnable onYes) {
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMessage(detail)
-                .setPositiveButton(I18n.t("Да"), (dialog, which) -> onYes.run())
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        ActionSheet panel = newSheet(title);
+        panel.explanation(detail);
+        panel.action(I18n.t("Да"), R.drawable.ic_messenger_check, onYes);
+        panel.action(getString(R.string.cancel), R.drawable.ic_sheet_close, () -> {});
+        panel.show();
     }
 
     /**
@@ -6706,8 +6670,15 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private int accentForLabel() {
         int accent = accentColor();
-        return !"light".equals(themeName()) && Color.luminance(accent) < .42
-                ? blend(accent, Color.WHITE, .72f) : accent;
+        boolean light = "light".equals(themeName());
+        // Keep text legible even with the white accent over a light, tinted surface.
+        int color = accent;
+        for (int step = 1; step <= 10; step++) {
+            double luminance = Color.luminance(color);
+            if (light ? luminance <= .12 : luminance >= .39) break;
+            color = blend(accent, light ? Color.BLACK : Color.WHITE, 1 - step / 10f);
+        }
+        return color;
     }
 
     /** Иконки разделов приватности — по порядку заголовков в {@link #PRIVACY_SPEC}. */
@@ -7072,14 +7043,15 @@ public final class MainActivity extends Activity implements Events.Listener {
             labels[i] = "none".equals(EMBLEMS[i][0])
                     ? getString(R.string.not_chosen) : EMBLEMS[i][1] + "   " + EMBLEMS[i][0];
         }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.emblem_label)
-                .setItems(labels, (dialog, which) -> {
-                    myEmblem = EMBLEMS[which][0];
-                    submit(Commands.profileDecor(myEmblem, null));
-                    renderOwnProfile();
-                })
-                .show();
+        int selected = 0;
+        for (int i = 0; i < EMBLEMS.length; i++) if (EMBLEMS[i][0].equals(myEmblem)) selected = i;
+        ActionSheet panel = newSheet(getString(R.string.emblem_label));
+        panel.options(labels, selected, which -> {
+            myEmblem = EMBLEMS[which][0];
+            submit(Commands.profileDecor(myEmblem, null));
+            renderOwnProfile();
+        });
+        panel.show();
     }
 
     private void chooseProfileColor() {
@@ -7089,47 +7061,44 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
         String[] labels = new String[PROFILE_COLORS.length];
         for (int i = 0; i < PROFILE_COLORS.length; i++) labels[i] = PROFILE_COLORS[i][1];
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.profile_color_label)
-                .setItems(labels, (dialog, which) -> {
-                    myColor = PROFILE_COLORS[which][0];
-                    submit(Commands.profileDecor(null, myColor));
-                    renderOwnProfile();
-                })
-                .show();
+        int selected = 0;
+        for (int i = 0; i < PROFILE_COLORS.length; i++) if (PROFILE_COLORS[i][0].equals(myColor)) selected = i;
+        ActionSheet panel = newSheet(getString(R.string.profile_color_label));
+        panel.options(labels, selected, which -> {
+            myColor = PROFILE_COLORS[which][0];
+            submit(Commands.profileDecor(null, myColor));
+            renderOwnProfile();
+        });
+        panel.show();
     }
 
     private void showFingerprint() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.fingerprint_label)
-                .setMessage(((TextView) findViewById(R.id.profile_fingerprint)).getText()
-                        + "\n\n" + getString(R.string.fingerprint_hint))
-                .setPositiveButton(R.string.ok, null)
-                .show();
+        ActionSheet panel = newSheet(getString(R.string.fingerprint_label));
+        panel.explanation(profileFingerprint.getText().toString());
+        panel.explanation(getString(R.string.fingerprint_hint));
+        panel.show();
     }
 
     /** Шапка профиля: имя, значок, цвет — то, что видят собеседники. */
     private void renderOwnProfile() {
         TextView name = findViewById(R.id.profile_name);
-        Profile ownName = profiles.get(myDeviceHex);
-        name.setText(ownName != null && !ownName.displayName.isEmpty() ? ownName.displayName : getString(R.string.profile_account_title));
-        name.setOnClickListener(v -> editDisplayName(myDeviceHex, true));
-        name.setTextColor(themeText());
-        // Свой аватар красится тем же цветом, что увидят собеседники.
         Profile own = profiles.get(myDeviceHex);
-        if (own != null) {
-            own.color = myColor;
-            applyAvatar(profileAvatar, own, own != null && !own.displayName.isEmpty() ? initials(own.displayName) : "ME", myDeviceHex);
-        } else {
-            profileAvatar.setBackground(avatarPlaceholder(0, myDeviceHex));
-        }
-        ((TextView) findViewById(R.id.profile_emblem)).setText(emblemGlyph(myEmblem));
+        String label = own != null && !own.displayName.isEmpty()
+                ? own.displayName : getString(R.string.profile_account_title);
+        name.setText(label);
+        name.setTextColor(themeText());
+        if (own != null) own.color = myColor;
+        applyAvatar(profileAvatar, own, initials(label), myDeviceHex);
+        TextView emblem = findViewById(R.id.profile_emblem);
+        emblem.setText(emblemGlyph(myEmblem));
+        emblem.setVisibility(emblem.length() == 0 ? View.GONE : View.VISIBLE);
+        profileChatCode.setText(ownChatCode);
+        profileChatCode.setContentDescription(getString(R.string.copy_profile_code, ownChatCode));
+        profileChatCode.setVisibility(ownChatCode.isEmpty() ? View.GONE : View.VISIBLE);
         ((TextView) findViewById(R.id.open_emblem_value))
                 .setText(myEmblem.isEmpty() || "none".equals(myEmblem)
                         ? getString(R.string.not_chosen) : emblemGlyph(myEmblem));
         ((TextView) findViewById(R.id.open_profile_color_value)).setText(colorLabel(myColor));
-        ((TextView) findViewById(R.id.profile_chat_code_value))
-                .setText(ownChatCode.isEmpty() ? "—" : ownChatCode);
     }
 
     // --- панель владельца ---------------------------------------------------------
@@ -7296,12 +7265,15 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void chooseLanguage() {
         String[] labels = {"Русский", "English", getString(R.string.language_auto)};
         String[] codes = {"ru", "en", "auto"};
-        new AlertDialog.Builder(this).setTitle(R.string.language)
-                .setSingleChoiceItems(labels, java.util.Arrays.asList(codes).indexOf(
-                        appearancePreferences.getString("language", "auto")), (dialog, which) -> {
-                    appearancePreferences.edit().putString("language", codes[which]).commit();
-                    I18n.apply(this); dialog.dismiss(); recreate();
-                }).setNegativeButton(R.string.cancel, null).show();
+        int current = java.util.Arrays.asList(codes).indexOf(appearancePreferences.getString("language", "auto"));
+        ActionSheet panel = newSheet(getString(R.string.language));
+        panel.options(labels, current, which -> {
+            if (which == current) return;
+            appearancePreferences.edit().putString("language", codes[which]).apply();
+            I18n.apply(this);
+            recreate();
+        });
+        panel.show();
     }
 
     private void wireChatSettings() {
@@ -7524,7 +7496,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         JSONArray invites = access == null ? null : access.optJSONArray("invites");
         int count = invites == null ? 0 : invites.length();
 
-        CharSequence[] items = new CharSequence[count + 1];
+        String[] items = new String[count + 1];
         items[0] = getString(R.string.invite_create);
         for (int i = 0; i < count; i++) {
             JSONObject invite = invites.optJSONObject(i);
@@ -7532,29 +7504,26 @@ public final class MainActivity extends Activity implements Events.Listener {
             items[i + 1] = label + (invite.optBoolean("one_time") ? I18n.t(" · одноразовая") : I18n.t(" · многоразовая"));
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.invites_open)
-                .setItems(items, (dialog, which) -> {
-                    if (which == 0) {
-                        submit(Commands.passInvite("", true, 86400));
-                        toast(I18n.t("Ссылка создана — откройте список ещё раз"));
-                        return;
-                    }
-                    JSONObject invite = invites.optJSONObject(which - 1);
-                    showInvite(invite);
-                })
-                .setNegativeButton(I18n.t("Закрыть"), null)
-                .show();
+        ActionSheet panel = newSheet(getString(R.string.invites_open));
+        panel.options(items, -1, which -> {
+            if (which == 0) {
+                submit(Commands.passInvite("", true, 86400));
+                toast(I18n.t("Ссылка создана — откройте список ещё раз"));
+                return;
+            }
+            showInvite(invites.optJSONObject(which - 1));
+        });
+        panel.show();
     }
 
     private void showInvite(JSONObject invite) {
         String link = "valanium://invite/" + invite.optString("pass");
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.invites_open)
-                .setMessage(link)
-                .setPositiveButton(R.string.copy, (dialog, which) -> copyToClipboard(link, I18n.t("Ссылка скопирована")))
-                .setNegativeButton(R.string.invite_revoke,
-                        (dialog, which) -> submit(Commands.passRevoke(invite.optString("hash"))))
-                .show();
+        ActionSheet panel = newSheet(getString(R.string.invites_open));
+        panel.explanation(link);
+        panel.action(getString(R.string.copy), R.drawable.ic_copy,
+                () -> copyToClipboard(link, I18n.t("Ссылка скопирована")));
+        panel.action(getString(R.string.invite_revoke), R.drawable.ic_delete,
+                () -> submit(Commands.passRevoke(invite.optString("hash"))));
+        panel.show();
     }
 }

@@ -53,7 +53,7 @@ final class CallUi {
   android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);circle.setColor(fill);b.setBackground(circle);
   b.setImageTintList(android.content.res.ColorStateList.valueOf(kind==ACTIVE?android.graphics.Color.rgb(16,16,16):android.graphics.Color.WHITE));
   b.setContentDescription(I18n.t(label));b.setOnClickListener(v->action.run());
-  cell.addView(b,new LinearLayout.LayoutParams(dp(72),dp(72)));
+  cell.addView(b,new LinearLayout.LayoutParams(dp(60),dp(60)));
   TextView caption=new TextView(activity);caption.setText(I18n.t(label));caption.setTextColor(android.graphics.Color.argb(220,255,255,255));caption.setTextSize(13);caption.setGravity(android.view.Gravity.CENTER|android.view.Gravity.TOP);caption.setLines(2);
   LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(96),LinearLayout.LayoutParams.WRAP_CONTENT);cp.topMargin=dp(8);cell.addView(caption,cp);
   return cell;

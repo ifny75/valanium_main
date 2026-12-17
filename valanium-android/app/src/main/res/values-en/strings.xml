@@ -45,7 +45,6 @@
     <string name="settings_hint">Interface sizes are saved only on this device.</string>
     <string name="settings_local">Settings are not sent to the server.</string>
     <string name="transport_title">Route</string>
-    <string name="transport_hint">Onion uses built-in Tor.</string>
     <string name="transport_auto_title">Auto</string>
     <string name="transport_auto_hint">Relay through an available node, with Onion as fallback</string>
     <string name="transport_basic_title">Relay</string>
@@ -68,14 +67,10 @@
     <string name="tor_building">Building a Tor connection… the first connection may take about a minute</string>
     <string name="tor_ready">Tor is ready</string>
     <string name="tor_failed">Tor could not start. Onion is unavailable; other routes are still available</string>
-    <string name="route_device">Device</string>
-    <string name="route_best">Best route</string>
-    <string name="route_relay">hop1/3</string>
-    <string name="route_nl">NL</string>
-    <string name="route_de">DE</string>
+    <string name="route_device">You</string>
     <string name="route_tor">Tor</string>
     <string name="route_onion">Onion</string>
-    <string name="route_main">Main</string>
+    <string name="route_main">Server</string>
     <string name="large_text">Large message text</string>
     <string name="compact_messages">Compact messages</string>
     <string name="dialogs_label">Conversations</string>
@@ -95,13 +90,10 @@
     <string name="settings_interface_group">App</string>
     <string name="settings_device_group">Device and network</string>
     <string name="connection_title">Connection</string>
-    <string name="connection_device_route">%1$s  →  %2$s</string>
+    <string name="connection_device_route">%1$s · %2$s</string>
     <string name="connection_addresses_hidden">Infrastructure network addresses are hidden</string>
-    <string name="route_auto_summary">An available private route</string>
-    <string name="route_basic_summary">Relay · one intermediate node</string>
     <string name="route_multihop_auto_summary">Relay → relay · automatic second node</string>
     <string name="route_multihop_node_summary">Relay → %1$s</string>
-    <string name="route_onion_summary">Tor → Onion · without Cloudflare</string>
     <string name="route_auto_privacy">The app chooses an available route and may switch if it fails.</string>
     <string name="route_basic_privacy">The relay sees your network address, but not the contents of end-to-end encrypted messages.</string>
     <string name="route_multihop_privacy">The first node knows your network address, the second knows the destination. Neither has the complete picture.</string>
@@ -435,8 +427,8 @@
     <string name="privacy_offline_hint">Offline changes sync with the server when you reconnect.</string>
     <string name="security_section_title">Security</string>
     <string name="display_name_title">Display name</string>
-    <string name="contact_alias_title">Local contact name</string>
-    <string name="display_name_hint">Visibility follows the profile-name privacy setting. Not searchable. The name does not verify identity.</string>
+    <string name="contact_alias_title">Name on this device</string>
+    <string name="display_name_hint">Choose who sees your name in Privacy. People cannot find you by name. Compare keys to verify identity.</string>
     <string name="contact_alias_hint">Only visible on this device. Leave empty to use the profile name.</string>
     <string name="app_password">App password</string>
     <string name="app_password_hint">Your password protects the chat database. If you forget it, your messages cannot be recovered.</string>
@@ -481,4 +473,9 @@
     <string name="sheet_close">Close</string>
     <string name="sheet_actions">Actions</string>
     <string name="pick_forward">Forward</string>
+    <string name="profile_edit">Edit name</string>
+    <string name="profile_share">Share</string>
+    <string name="profile_save">Save</string>
+    <string name="copy_profile_code">Copy code %1$s</string>
+    <string name="profile_value_pending">—</string>
 </resources>

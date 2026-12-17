@@ -1,262 +1,165 @@
 package app.valanium;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Canvas;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.util.AttributeSet;
-import android.view.MotionEvent;
+import android.view.Gravity;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
-/** Интерактивная схема маршрута с движущимися слева направо импульсами. */
-public final class RoutingView extends View {
+/** Route preferences and a single preview of the configured path, independent of live status. */
+public final class RoutingView extends LinearLayout {
     public interface OnModeChangedListener { void onModeChanged(String mode); }
 
     private static final String[] MODES = {"auto", "basic", "onion"};
-    private static final int[] TITLES = {
-            R.string.transport_auto_title, R.string.transport_basic_title,
-            R.string.transport_onion_title
-    };
-    private static final int[] SUBTITLES = {
-            R.string.transport_auto_hint, R.string.transport_basic_hint,
-            R.string.transport_onion_card_hint
-    };
+    private static final int[] TITLES = {R.string.transport_auto_title, R.string.transport_basic_title,
+            R.string.transport_onion_title};
+    private static final int[] HINTS = {R.string.transport_auto_hint, R.string.transport_basic_hint,
+            R.string.transport_onion_card_hint};
+    private static final int[] SYMBOLS = {R.drawable.ic_pulse, R.drawable.routing_database, R.drawable.routing_tor};
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF card = new RectF();
-    private final Drawable laptop;
-    private final Drawable relay;
-    private final Drawable envelope;
-    private final Drawable tor;
-    private ValueAnimator animator;
-    private float phase;
-    private int selected;
-    private int accent = Color.rgb(151, 112, 255);
-
-    public void setAccentColor(int color) {
-        accent = color;
-        invalidate();
-    }
+    private final TextView[] titles = new TextView[MODES.length], hints = new TextView[MODES.length];
+    private final ImageView[] icons = new ImageView[MODES.length], checks = new ImageView[MODES.length];
     private OnModeChangedListener listener;
+    private LinearLayout path;
+    private int selected = 2;
+    private int accent = 0xffa4afff, ink = Color.WHITE, secondary = Color.LTGRAY;
 
     public RoutingView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        laptop = context.getDrawable(R.drawable.routing_laptop);
-        relay = context.getDrawable(R.drawable.routing_database);
-        envelope = context.getDrawable(R.drawable.routing_envelope);
-        tor = context.getDrawable(R.drawable.routing_tor);
-        for (Drawable icon : new Drawable[]{laptop, relay, envelope, tor}) {
-            if (icon != null) icon.setTint(Color.rgb(245, 245, 243));
+        setOrientation(VERTICAL);
+        setTag(R.id.self_colored_tag, true);
+        for (int i = 0; i < MODES.length; i++) {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(64));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setFocusable(true);
+            final int index = i;
+            row.setOnClickListener(v -> {
+                if (selected == index) return;
+                setMode(MODES[index]);
+                if (listener != null) listener.onModeChanged(MODES[index]);
+            });
+            icons[i] = icon(SYMBOLS[i]);
+            row.addView(icons[i], dp(21), dp(21));
+            LinearLayout copy = new LinearLayout(context);
+            copy.setOrientation(VERTICAL);
+            copy.setPadding(dp(12), 0, dp(8), 0);
+            titles[i] = text(TITLES[i], 15);
+            hints[i] = text(HINTS[i], 12);
+            hints[i].setPadding(0, dp(3), 0, 0);
+            copy.addView(titles[i]);
+            copy.addView(hints[i]);
+            row.addView(copy, new LayoutParams(0, -2, 1));
+            checks[i] = icon(R.drawable.ic_messenger_check);
+            row.addView(checks[i], dp(20), dp(20));
+            addView(row, -1, -2);
         }
-        setFocusable(true);
-        setClickable(true);
-        setContentDescription(context.getString(R.string.transport_title));
+        render();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView text(int resource, int size) {
+        TextView view = new TextView(getContext());
+        view.setText(resource);
+        view.setTextSize(size);
+        view.setTypeface(getResources().getFont(size == 15 ? R.font.inter_medium : R.font.inter_regular));
+        return view;
+    }
+
+    private ImageView icon(int resource) {
+        ImageView view = new ImageView(getContext());
+        view.setImageResource(resource);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
+    }
+
+    void attachPath(LinearLayout container) {
+        path = container;
+        path.setTag(R.id.self_colored_tag, true);
+        render();
     }
 
     public void setMode(String mode) {
         for (int i = 0; i < MODES.length; i++) {
-            if (MODES[i].equals(mode)) selected = i;
+            if (MODES[i].equals(mode) && selected != i) {
+                selected = i;
+                render();
+            }
         }
-        invalidate();
     }
 
     public void setOnModeChangedListener(OnModeChangedListener value) { listener = value; }
 
-    /** Card height grows with the system font scale instead of clipping labels. */
-    private float cardHeight() {
-        return Math.max(dp(112), nodeY() + dp(14) + sp(7.2f) + dp(14));
+    void setPalette(int accent, int ink, int secondary) {
+        this.accent = accent;
+        this.ink = ink;
+        this.secondary = secondary;
+        render();
     }
 
-    /** Node row sits below the title and subtitle, whatever their scaled size. */
-    private float nodeY() {
-        return Math.max(dp(72), subtitleBaseline() + dp(32));
-    }
-
-    private float titleBaseline() { return dp(10) + sp(14); }
-
-    private float subtitleBaseline() { return titleBaseline() + dp(4) + sp(9.5f); }
-
-    /** Distance from the card edge to the outer node centres, wide enough for their labels. */
-    private float edgeInset(String... labels) {
-        paint.setTextSize(sp(7.2f));
-        paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        float widest = dp(27);
-        for (String label : labels) widest = Math.max(widest, paint.measureText(label));
-        return widest / 2f + dp(12);
-    }
-
-    @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int wanted = Math.round(MODES.length * cardHeight() + (MODES.length - 1) * dp(8));
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), resolveSize(wanted, heightSpec));
-    }
-
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(1650L);
-        animator.setRepeatCount(ValueAnimator.INFINITE);
-        animator.setInterpolator(new LinearInterpolator());
-        animator.addUpdateListener(value -> {
-            phase = (float) value.getAnimatedValue();
-            invalidate();
-        });
-        animator.start();
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        if (animator != null) animator.cancel();
-        super.onDetachedFromWindow();
-    }
-
-    @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        float gap = dp(8);
-        float h = (getHeight() - gap * (MODES.length - 1)) / MODES.length;
+    private void render() {
+        int tint = (accent & 0x00ffffff) | 0x20000000;
         for (int i = 0; i < MODES.length; i++) {
-            float top = i * (h + gap);
-            drawCard(canvas, i, top, h);
+            boolean active = i == selected;
+            View row = getChildAt(i);
+            row.setSelected(active);
+            GradientDrawable fill = new GradientDrawable();
+            fill.setColor(active ? tint : Color.TRANSPARENT);
+            fill.setCornerRadius(dp(16));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(tint), fill, null));
+            titles[i].setTextColor(active ? accent : ink);
+            hints[i].setTextColor(secondary);
+            icons[i].setImageTintList(ColorStateList.valueOf(active ? accent : secondary));
+            checks[i].setVisibility(active ? VISIBLE : INVISIBLE);
+            checks[i].setImageTintList(ColorStateList.valueOf(accent));
         }
-    }
-
-    private void drawCard(Canvas canvas, int index, float top, float height) {
-        boolean active = index == selected;
-        card.set(dp(1), top + dp(1), getWidth() - dp(1), top + height - dp(1));
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(active ? Color.rgb(28, 17, 43) : Color.rgb(16, 14, 20));
-        canvas.drawRoundRect(card, dp(16), dp(16), paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(active ? 1.5f : 1f));
-        paint.setColor(active ? accent : Color.rgb(55, 49, 65));
-        canvas.drawRoundRect(card, dp(16), dp(16), paint);
-
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        paint.setTextSize(sp(14));
-        paint.setColor(Color.rgb(245, 245, 243));
-        canvas.drawText(getContext().getString(TITLES[index]), dp(14), top + titleBaseline(), paint);
-        paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        paint.setTextSize(sp(9.5f));
-        paint.setColor(Color.rgb(145, 145, 145));
-        canvas.drawText(getContext().getString(SUBTITLES[index]), dp(14), top + subtitleBaseline(), paint);
-
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1));
-        paint.setColor(active ? accent : Color.rgb(150, 145, 158));
-        canvas.drawCircle(getWidth() - dp(20), top + dp(20), dp(7), paint);
-        if (active) {
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(getWidth() - dp(20), top + dp(20), dp(3.5f), paint);
-        }
-
-        float y = top + nodeY();
-        String device = getContext().getString(R.string.route_device);
-        String main = getContext().getString(R.string.route_main);
-        float edge = edgeInset(device, main);
-        float span = getWidth() - edge * 2;
-        if (index == 2) {
-            float[] xs = {edge, edge + span / 3f, edge + span * 2f / 3f, getWidth() - edge};
-            drawLinks(canvas, xs, y, active);
-            drawNode(canvas, laptop, xs[0], y, getContext().getString(R.string.route_device));
-            drawNode(canvas, tor, xs[1], y, getContext().getString(R.string.route_tor));
-            drawNode(canvas, tor, xs[2], y, getContext().getString(R.string.route_onion));
-            drawNode(canvas, envelope, xs[3], y, getContext().getString(R.string.route_main));
+        if (path == null) return;
+        path.removeAllViews();
+        addNode(R.drawable.routing_laptop, R.string.route_device);
+        if (selected == 2) {
+            addNode(R.drawable.routing_tor, R.string.route_tor);
+            addNode(R.drawable.routing_database, R.string.route_onion);
         } else {
-            float[] xs = {edge, getWidth() / 2f, getWidth() - edge};
-            drawLinks(canvas, xs, y, active);
-            drawNode(canvas, laptop, xs[0], y, getContext().getString(R.string.route_device));
-            drawNode(canvas, relay, xs[1], y, getContext().getString(
-                    index == 0 ? R.string.route_best : R.string.route_relay));
-            drawNode(canvas, envelope, xs[2], y, getContext().getString(R.string.route_main));
-            if (index == 0) drawAutoBadge(canvas, xs[1] + dp(11), y - dp(16));
+            addNode(SYMBOLS[selected], TITLES[selected]);
         }
+        addNode(R.drawable.routing_envelope, R.string.route_main);
     }
 
-    private void drawLinks(Canvas canvas, float[] xs, float y, boolean active) {
-        for (int i = 0; i < xs.length - 1; i++) {
-            float from = xs[i] + dp(16);
-            float to = xs[i + 1] - dp(16);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(dp(2));
-            paint.setColor(active ? Color.rgb(68, 68, 68) : Color.rgb(42, 42, 42));
-            canvas.drawLine(from, y, to, y, paint);
-            float progress = (phase + i * .19f) % 1f;
-            float pulse = dp(14);
-            float x = from - pulse + (to - from + pulse * 2) * progress;
-            paint.setStrokeWidth(dp(3));
-            paint.setColor(active ? Color.WHITE : Color.rgb(155, 155, 155));
-            canvas.drawLine(Math.max(from, x), y, Math.min(to, x + pulse), y, paint);
+    private void addNode(int symbol, int name) {
+        if (path.getChildCount() != 0) {
+            View link = new View(getContext());
+            link.setBackgroundColor((accent & 0x00ffffff) | 0x77000000);
+            LayoutParams params = new LayoutParams(dp(14), dp(1));
+            params.topMargin = dp(19);
+            path.addView(link, params);
         }
+        LinearLayout node = new LinearLayout(getContext());
+        node.setOrientation(VERTICAL);
+        node.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView image = icon(symbol);
+        image.setPadding(dp(9), dp(9), dp(9), dp(9));
+        image.setImageTintList(ColorStateList.valueOf(accent));
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor((accent & 0x00ffffff) | 0x20000000);
+        image.setBackground(circle);
+        node.addView(image, dp(38), dp(38));
+        TextView caption = text(name, 12);
+        caption.setGravity(Gravity.CENTER);
+        caption.setTextColor(ink);
+        caption.setPadding(0, dp(5), 0, 0);
+        node.addView(caption, -1, -2);
+        path.addView(node, new LayoutParams(0, -2, 1));
     }
-
-    private void drawNode(Canvas canvas, Drawable icon, float x, float y, String label) {
-        int size = dp(27);
-        if (icon != null) {
-            icon.setBounds(Math.round(x - size / 2f), Math.round(y - size / 2f),
-                    Math.round(x + size / 2f), Math.round(y + size / 2f));
-            icon.draw(canvas);
-        }
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        paint.setTextSize(sp(7.2f));
-        paint.setColor(Color.rgb(118, 118, 118));
-        paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(label, x, y + dp(14) + sp(7.2f), paint);
-        if (label.equals(getContext().getString(R.string.route_nl))) {
-            drawFlag(canvas, x + dp(13), y + dp(18), true);
-        } else if (label.equals(getContext().getString(R.string.route_de))) {
-            drawFlag(canvas, x + dp(13), y + dp(18), false);
-        }
-        paint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    private void drawFlag(Canvas canvas, float x, float y, boolean netherlands) {
-        float width = dp(9);
-        float band = dp(2.3f);
-        int[] colors = netherlands
-                ? new int[]{Color.rgb(174, 31, 40), Color.rgb(238, 238, 238), Color.rgb(32, 71, 139)}
-                : new int[]{Color.rgb(20, 20, 20), Color.rgb(237, 31, 36), Color.rgb(255, 205, 5)};
-        paint.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < colors.length; i++) {
-            paint.setColor(colors[i]);
-            canvas.drawRect(x, y + band * i, x + width, y + band * (i + 1), paint);
-        }
-    }
-
-    private void drawAutoBadge(Canvas canvas, float x, float y) {
-        paint.setColor(Color.WHITE);
-        paint.setStyle(Paint.Style.FILL);
-        canvas.drawRoundRect(x - dp(10), y - dp(5), x + dp(10), y + dp(4), dp(3), dp(3), paint);
-        paint.setColor(Color.BLACK);
-        paint.setTextSize(sp(5.5f));
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
-        paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText("AUTO", x, y + dp(1.5f), paint);
-        paint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() != MotionEvent.ACTION_UP) return true;
-        performClick();
-        int next = Math.max(0, Math.min(MODES.length - 1,
-                (int) (event.getY() / (getHeight() / (float) MODES.length))));
-        if (next != selected) {
-            selected = next;
-            invalidate();
-            if (listener != null) listener.onModeChanged(MODES[selected]);
-        }
-        return true;
-    }
-
-    @Override public boolean performClick() {
-        super.performClick();
-        return true;
-    }
-
-    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private float sp(float value) { return value * getResources().getDisplayMetrics().scaledDensity; }
 }

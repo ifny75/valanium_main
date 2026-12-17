@@ -101,6 +101,7 @@ final class ActionSheet extends Dialog {
 
         ScrollView scroll = new ScrollView(host);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rows = new LinearLayout(host);
         rows.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(rows, -1, -2);
@@ -185,6 +186,22 @@ final class ActionSheet extends Dialog {
         }
         activate(line, action);
         rows.addView(line, -1, -2);
+    }
+
+    void content(View view) {
+        rows.addView(view, -1, -2);
+    }
+
+    void input(android.widget.EditText field) {
+        field.setTextColor(ink);
+        field.setTextSize(16);
+        field.setBackground(round(light ? 0xfff2f2f6 : 0xff29292f, 16));
+        field.setPadding(dp(15), dp(14), dp(15), dp(14));
+        field.setSelection(field.length());
+        content(field);
+        field.requestFocus();
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
     void explanation(String value) {
