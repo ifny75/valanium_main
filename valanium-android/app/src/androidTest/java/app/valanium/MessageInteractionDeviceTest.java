@@ -44,6 +44,31 @@ public final class MessageInteractionDeviceTest extends InstrumentationTestCase 
         return count;
     }
 
+    public void testNativeCallHistoryIsLocalAndSeparateFromMessages() throws Exception {
+        Context context = getInstrumentation().getTargetContext();
+        assertEquals("app.valanium.qa", context.getPackageName());
+        java.io.File file = new java.io.File(context.getCacheDir(), "call-log-" + System.nanoTime() + ".db");
+        app.valanium.core.Core core = new app.valanium.core.Core();
+        try {
+            assertTrue(core.open(file.getAbsolutePath(), "fixture-only"));
+            assertTrue(core.submit(app.valanium.core.Commands.callHistory("abcd")));
+            long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                String raw = core.poll(200);
+                if (raw == null) continue;
+                org.json.JSONObject event = new org.json.JSONObject(raw);
+                if (!"call_history".equals(event.optString("type"))) continue;
+                assertEquals("abcd", event.getString("conversation"));
+                assertEquals(0, event.getJSONArray("calls").length());
+                return;
+            }
+            fail("Missing local call history response");
+        } finally {
+            core.close();
+            android.database.sqlite.SQLiteDatabase.deleteDatabase(file);
+        }
+    }
+
     public void testMetadataWrapsWithoutCoveringMessage() {
         Context context = getInstrumentation().getTargetContext();
         getInstrumentation().runOnMainSync(() -> {

@@ -63,7 +63,8 @@ public final class MaximumPrivacyDeviceTest extends InstrumentationTestCase {
         boolean confirmed = false;
         for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(action)) {
             if (node.getText() != null && action.equalsIgnoreCase(node.getText().toString()))
-                confirmed = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                confirmed = (node.isClickable() ? node : node.getParent())
+                        .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
         }
         assertTrue("Confirmation button", confirmed);
         deadline = System.currentTimeMillis() + 5000;

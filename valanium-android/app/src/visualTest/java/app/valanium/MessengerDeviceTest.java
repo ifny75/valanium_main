@@ -49,11 +49,12 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
 
     private void capture(String name) throws Exception {
         Thread.sleep(640);
-        if ("actions".equals(name)) {
+        if (name.startsWith("actions") || name.endsWith("-sheet")) {
             android.view.accessibility.AccessibilityNodeInfo root = getInstrumentation().getUiAutomation().getRootInActiveWindow();
             assertNotNull(root);
             assertEquals("app.valanium.qa.visual", root.getPackageName().toString());
-            assertFalse(root.findAccessibilityNodeInfosByText("Ответить").isEmpty());
+            if (name.startsWith("actions"))
+                assertFalse(root.findAccessibilityNodeInfosByText("Ответить").isEmpty());
         } else {
             assertTrue("An overlay obscures the preview", activity.hasWindowFocus());
         }
@@ -127,6 +128,14 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
         return Base64.encodeToString(wav.array(), Base64.NO_WRAP);
     }
 
+    private final long fixtureTime = afternoon();
+
+    private static long afternoon() {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        now.set(java.util.Calendar.HOUR_OF_DAY, 16);
+        return now.getTimeInMillis();
+    }
+
     private void populateThread() throws Exception {
         populateThread(false);
     }
@@ -164,7 +173,7 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 ((Set<String>) field(activity, "readIds")).add(id);
             }
             timeline.add(message.invoke(null, "\u2063OBS1:" + json, i == 1 || i == 4,
-                    System.currentTimeMillis() - (30 - 5 * i) * 60000L, id));
+                    fixtureTime - (30 - 5 * i) * 60000L, id));
         }
         call("paintConversation", new Class<?>[]{String.class}, "sample-0");
         call("show", new Class<?>[]{View.class}, activity.findViewById(R.id.screen_conversation));
@@ -240,6 +249,21 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 ((android.view.ViewGroup) activity.findViewById(R.id.privacy_sections)).getChildAt(2).performClick();
             });
             capture("rules");
+            step(() -> {
+                View title = activity.findViewById(R.id.rule_title);
+                assertTrue(((View) title.getParent().getParent()).performClick());
+            });
+            capture("privacy-sheet");
+            step(() -> {
+                ActionSheet sheet = (ActionSheet) field(activity, "sheet");
+                java.util.ArrayList<View> matches = new java.util.ArrayList<>();
+                sheet.getWindow().getDecorView().findViewsWithText(matches, "Никто", View.FIND_VIEWS_WITH_TEXT);
+                assertFalse(matches.isEmpty());
+                assertTrue(((View) matches.get(0).getParent()).performClick());
+                JSONObject model = (JSONObject) field(activity, "privacy");
+                assertEquals("nobody", model.getJSONObject("media").getString("scope"));
+                assertEquals("contacts", model.getJSONObject("voice").getString("scope"));
+            });
             step(() -> activity.findViewById(R.id.privacy_section_back).performClick());
             step(() -> activity.findViewById(R.id.privacy_back).performClick());
             step(() -> activity.findViewById(R.id.open_appearance).performClick());
@@ -288,6 +312,26 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 populateThread();
             });
             capture("thread");
+            step(() -> {
+                View message = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-1");
+                assertTrue(message.performLongClick());
+            });
+            capture("actions-day");
+            step(() -> {
+                ActionSheet sheet = (ActionSheet) field(activity, "sheet");
+                java.util.ArrayList<View> replies = new java.util.ArrayList<>();
+                sheet.getWindow().getDecorView().findViewsWithText(replies, "Ответить", View.FIND_VIEWS_WITH_TEXT);
+                assertTrue(((View) replies.get(0).getParent()).performClick());
+                assertTrue(activity.findViewById(R.id.reply_bar).isShown());
+            });
+            capture("reply");
+            step(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    assertTrue("Reply opens keyboard", activity.findViewById(R.id.composer)
+                            .getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime()));
+                }
+                activity.findViewById(R.id.reply_cancel).performClick();
+            });
             step(() -> {
                 View track = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-3");
                 assertNotNull(track);
@@ -352,7 +396,57 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 assertTrue(message.performClick());
             });
             capture("actions");
-            getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            step(() -> {
+                ActionSheet sheet = (ActionSheet) field(activity, "sheet");
+                java.util.ArrayList<View> matches = new java.util.ArrayList<>();
+                sheet.getWindow().getDecorView().findViewsWithText(matches, "Выбрать", View.FIND_VIEWS_WITH_TEXT);
+                assertFalse(matches.isEmpty());
+                assertTrue(((View) matches.get(0).getParent()).performClick());
+            });
+            step(() -> {
+                assertTrue(activity.findViewById(R.id.pick_bar).isShown());
+                assertFalse(activity.findViewById(R.id.composer_row).isShown());
+                View message = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-1");
+                android.view.ViewGroup row = (android.view.ViewGroup) message.getParent().getParent();
+                assertTrue(row.getChildAt(row.getChildCount() - 1).performClick());
+                assertEquals(2, ((Set<?>) field(activity, "selectedItems")).size());
+            });
+            capture("selection");
+            step(() -> activity.findViewById(R.id.pick_delete).performClick());
+            capture("deletion-sheet");
+            step(() -> {
+                ((ActionSheet) field(activity, "sheet")).dismiss();
+                activity.findViewById(R.id.pick_cancel).performClick();
+                assertTrue(activity.findViewById(R.id.thread_header).isShown());
+                assertTrue(activity.findViewById(R.id.composer_row).isShown());
+                assertTrue(((Set<?>) field(activity, "selectedItems")).isEmpty());
+                long now = fixtureTime;
+                org.json.JSONArray calls = new org.json.JSONArray()
+                        .put(new JSONObject().put("kind", "missed").put("at", now - 27 * 60000))
+                        .put(new JSONObject().put("kind", "outgoing").put("seconds", 74).put("at", now - 12 * 60000));
+                JSONObject log = new JSONObject().put("conversation", "sample-0").put("calls", calls);
+                call("onCallHistory", new Class<?>[]{JSONObject.class}, log);
+                call("onCallHistory", new Class<?>[]{JSONObject.class}, log);
+                assertEquals(9, ((ListView) activity.findViewById(R.id.messages_scroll)).getCount());
+            });
+            capture("call-log");
+            step(() -> {
+                ListView thread = activity.findViewById(R.id.messages_scroll);
+                assertEquals("missed", field(thread.getItemAtPosition(2), "callKind"));
+                assertEquals("outgoing", field(thread.getItemAtPosition(6), "callKind"));
+                assertEquals(74L, field(thread.getItemAtPosition(6), "callSeconds"));
+                long yesterday = fixtureTime - 86400000L;
+                org.json.JSONArray calls = new org.json.JSONArray()
+                        .put(new JSONObject().put("kind", "incoming").put("at", yesterday));
+                JSONObject log = new JSONObject().put("conversation", "sample-0").put("calls", calls);
+                call("onCallHistory", new Class<?>[]{JSONObject.class}, log);
+                assertTrue((boolean) field(thread.getItemAtPosition(0), "separator"));
+                assertEquals("incoming", field(thread.getItemAtPosition(1), "callKind"));
+                assertTrue((boolean) field(thread.getItemAtPosition(2), "separator"));
+                log.put("calls", new org.json.JSONArray());
+                call("onCallHistory", new Class<?>[]{JSONObject.class}, log);
+                assertEquals(6, thread.getCount());
+            });
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }
