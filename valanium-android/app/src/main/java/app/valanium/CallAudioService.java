@@ -80,6 +80,12 @@ public final class CallAudioService extends Service implements Events.Listener {
     }
     @SuppressWarnings("deprecation") private void audio(){if(running)return;
         try{
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                send("call_end", id);
+                stopSelf();
+                return;
+            }
             manager=getSystemService(AudioManager.class);oldMode=manager.getMode();oldSpeaker=manager.isSpeakerphoneOn();
             focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     .setOnAudioFocusChangeListener(value->{if(value<0){send("call_end",id);stopSelf();}}).build();

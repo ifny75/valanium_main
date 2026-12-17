@@ -377,6 +377,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private Runnable dismissBanner;
     private Runnable voiceTicker;
     private MediaPlayer voicePlayer;
+    private Runnable resetVoiceControls;
+    private android.widget.ImageButton activeVoiceButton;
     private SharedPreferences appearancePreferences;
     private final Set<String> readIds = new HashSet<>();
     private final Map<String, String> deliveryStates = new LinkedHashMap<>();
@@ -551,6 +553,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         dataParent.addView(pairingUi.controls());
         Button pairEntry = new Button(this, null, 0, R.style.Valanium_Button_Dark); pairEntry.setAllCaps(false);
         pairEntry.setText(I18n.t("Подключить аккаунт с другого устройства"));
+        pairEntry.setMinimumHeight(dp(48));
+        pairEntry.setPadding(dp(14), dp(10), dp(14), dp(10));
         pairEntry.setOnClickListener(v -> pairingUi.open());
         ((ViewGroup)findViewById(R.id.entry_submit).getParent()).addView(pairEntry);
         findViewById(R.id.copy_chat_code).setOnClickListener(v -> copyChatCode());
@@ -610,29 +614,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         // Reserve the measured island height, including its margin, outside root content.
         tabBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int reserve = tabBar.getHeight() + ((FrameLayout.LayoutParams) tabBar.getLayoutParams()).bottomMargin + dp(12);
-            for (View page : new View[]{screenChat, screenCalls, screenProfile}) {
-                if (page instanceof ScrollView) {
-                    ScrollView scroll = (ScrollView) page;
-                    scroll.setClipToPadding(false);
-                    if (scroll.getPaddingBottom() != reserve) {
-                        scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(), scroll.getPaddingRight(), reserve);
-                    }
-                    continue;
-                }
-                android.widget.FrameLayout.LayoutParams params =
-                        (android.widget.FrameLayout.LayoutParams) page.getLayoutParams();
-                if (params.bottomMargin != 0) {
-                    params.bottomMargin = 0;
-                    page.setLayoutParams(params);
-                }
-                if (page instanceof ViewGroup) ((ViewGroup) page).setClipToPadding(false);
-                // Keep the chat viewport behind the island; reserve space inside each list.
-                page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), 0);
-                for (int id : new int[]{R.id.contact_list, R.id.request_list, R.id.call_list}) {
-                    View list = findViewById(id);
-                    if (list instanceof ViewGroup) ((ViewGroup) list).setClipToPadding(false);
-                    list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), reserve);
-                }
+            ScrollView profileScroll = findViewById(R.id.profile_scroll);
+            profileScroll.setPadding(0, 0, 0, reserve);
+            for (int id : new int[]{R.id.contact_list, R.id.request_list, R.id.call_list}) {
+                View list = findViewById(id);
+                list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), reserve);
             }
         });
 
@@ -862,7 +848,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void layoutTopBars(View view, View root, int windowWidth) {
         // The header may extend sideways beyond the screen's content inset,
         // but a sibling scrolling viewport must never extend over that header.
-        if (view instanceof ScrollView && findTopBar(view) == null) {
+        if (view instanceof ScrollView && view.getId() != R.id.profile_scroll && findTopBar(view) == null) {
             ScrollView viewport = (ScrollView) view;
             viewport.setClipChildren(true);
             viewport.setClipToPadding(true);
@@ -1489,9 +1475,16 @@ public final class MainActivity extends Activity implements Events.Listener {
         composer.setHintTextColor(dimText());
         boolean composing = findViewById(R.id.send).getVisibility() == View.VISIBLE;
         styleComposer(composing);
+        ((Button) findViewById(R.id.language_settings)).setCompoundDrawableTintList(
+                ColorStateList.valueOf(accentForLabel()));
+        ((ImageView) findViewById(R.id.entry_route_icon)).setImageTintList(ColorStateList.valueOf(themeText()));
         newPeer.setTextColor(themeText());
         newPeer.setHintTextColor(dimText());
         for (int id : new int[]{R.id.chat_logo, R.id.open_settings, R.id.open_chat,
+                R.id.settings_back, R.id.profile_back, R.id.entry_logo,
+                R.id.recover_back, R.id.security_back, R.id.privacy_back, R.id.privacy_section_back,
+                R.id.connection_back, R.id.protection_back, R.id.appearance_back, R.id.chat_settings_back,
+                R.id.data_back, R.id.admin_back,
                 R.id.search_icon, R.id.chat_lock, R.id.chat_back, R.id.record_voice,
                 R.id.call_peer, R.id.verify_peer, R.id.peer_lock}) {
             ImageView image = findViewById(id);
@@ -1985,9 +1978,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void applyDividers() {
         String mode = appearancePreferences.getString("dividers", "soft");
         int line = "none".equals(mode) ? Color.TRANSPARENT
-                : Color.argb("soft".equals(mode) ? 48 : 82,
-                        Color.red(accentColor()), Color.green(accentColor()),
-                        Color.blue(accentColor()));
+                : "soft".equals(mode) ? ("light".equals(themeName()) ? 0x10000000 : 0x1cffffff)
+                : ("light".equals(themeName()) ? 0x50000000 : 0x52ffffff);
         applyPanelStyle(findViewById(R.id.app_root), line);
     }
 
@@ -2001,22 +1993,13 @@ public final class MainActivity extends Activity implements Events.Listener {
         // гребёнку: каждая строка получала рамку со скруглением и превращалась
         // в отдельную карточку, а отклик на нажатие пропадал.
         if (view instanceof LinearLayout && view.getBackground() instanceof GradientDrawable
-                && !"valanium_top_bar".equals(view.getTag())
-                && view.getParent() != messagesList && view.getId() != R.id.recording_bar
-                && view.getId() != R.id.nav_chats && view.getId() != R.id.nav_calls
-                && view.getId() != R.id.nav_profile) {
+                && !"valanium_top_bar".equals(view.getTag())) {
             GradientDrawable panel = new GradientDrawable();
-            int base = themePanel();
-            if ("black".equals(themeName())) {
-                panel.setColor(base);
-            } else {
-                panel.setOrientation(GradientDrawable.Orientation.TL_BR);
-                panel.setColors(new int[]{blend(base, accentColor(), .93f), base});
-            }
-            panel.setCornerRadius(view.getId() == R.id.composer_row ? dp(999) : dp(cornerRadiusDp()));
-            panel.setStroke(dp(1), line);
+            panel.setColor("light".equals(themeName()) ? 0xfff5f5f7 : themePanel());
+            panel.setCornerRadius(dp(cornerRadiusDp()));
+            panel.setStroke(1, line);
             view.setBackground(panel);
-            if (view.getId() != R.id.composer_row) view.setElevation(dp(1));
+            view.setElevation(0f);
         }
         if (view instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) view;
@@ -3723,7 +3706,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                         if (item.action == 1) {
                             GradientDrawable primary = new GradientDrawable();
                             primary.setColor(accentColor());
-                            primary.setCornerRadius(dp(16));
+                            primary.setCornerRadius(dp(26));
                             action.setBackground(primary);
                             action.setOnClickListener(v -> {
                                 newPeer.requestFocus();
@@ -4128,6 +4111,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void renderCallContacts() {
         List<String> peers = new ArrayList<>();
         for (String peer : conversations.keySet()) {
+            JSONObject contact = directory.get(peer);
+            if (contact != null && "blocked".equals(contact.optString("standing"))) continue;
             if (peer.matches("[a-f0-9]{64}") && !peer.equals(myDeviceHex)) peers.add(peer);
         }
         peers.sort((a, b) -> Long.compare(lastActivity(b), lastActivity(a)));
@@ -4161,7 +4146,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         currentScreen = screen;
         if(chatWallpaperLayer!=null)chatWallpaperLayer.setVisibility(screen==screenConversation?View.VISIBLE:View.GONE);
         if (screen == screenConversation) composer.requestFocus();
-        else if (getCurrentFocus() instanceof EditText) {
+        else if (getCurrentFocus() == composer || getCurrentFocus() == newPeer) {
             View input = getCurrentFocus();
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                     .hideSoftInputFromWindow(input.getWindowToken(), 0);
@@ -4178,8 +4163,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 || screen == screenMigrate) {
             history.clear();
         }
-        // На корневых вкладках стрелка не ведёт никуда и только утяжеляет шапку.
-        // В профиле, открытом из настроек, она снова появляется.
+        // Show a back arrow only when there is a previous screen.
         View settingsBack = findViewById(R.id.settings_back);
         if (settingsBack != null) settingsBack.setVisibility(history.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         View profileBack = findViewById(R.id.profile_back);
@@ -4311,8 +4295,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private boolean motionEnabled() {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                || android.animation.ValueAnimator.areAnimatorsEnabled();
+        return android.animation.ValueAnimator.areAnimatorsEnabled();
     }
 
     private void showFatal(String message) {
@@ -4420,7 +4403,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         TextView title = new TextView(this);
         title.setText(titleText);
         title.setTextColor(themeText());
-        title.setTextSize(16);
+        title.setTextSize(18);
+        title.setTypeface(getResources().getFont(R.font.inter_medium));
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -4430,7 +4414,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         TextView body = new TextView(this);
         body.setText(bodyText);
         body.setTextColor(mutedText());
-        body.setTextSize(12);
+        body.setTextSize(14);
         body.setGravity(Gravity.CENTER);
         body.setLineSpacing(0, 1.15f);
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
@@ -5605,28 +5589,25 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void playVoice(JSONObject content, android.widget.ImageButton play, VoiceProgress track,
             TextView time, int seconds) {
-        if (voicePlayer != null && voicePlayer.isPlaying()) {
-            stopVoicePlayback();
-            play.setImageResource(R.drawable.ic_messenger_play);
-            play.setContentDescription(getString(R.string.play_clip));
-            return;
-        }
+        boolean stop = play == activeVoiceButton;
+        stopVoicePlayback();
+        if (stop) return;
+        File file = null;
         try {
             byte[] bytes = Base64.decode(content.optString("data"), Base64.NO_WRAP);
             // Расширение по mime: ПК записывает Opus в WebM, телефон — AAC в MP4,
             // и оба должны открываться на обеих сторонах.
             String extension = content.optString("mime").contains("webm") ? ".webm"
                     : content.optString("mime").contains("ogg") ? ".ogg" : ".m4a";
-            File file = new File(getCacheDir(), "play-" + content.optString("id") + extension);
+            file = File.createTempFile("play-", extension, getCacheDir());
             try (FileOutputStream output = new FileOutputStream(file)) {
                 output.write(bytes);
             }
-            stopVoicePlayback();
             MediaPlayer player = new MediaPlayer();
+            voicePlayer = player;
             player.setDataSource(file.getAbsolutePath());
             player.prepare();
-            player.start();
-            voicePlayer = player;
+            activeVoiceButton = play;
             play.setImageResource(android.R.drawable.ic_media_pause);
             play.setContentDescription(getString(R.string.stop_clip));
 
@@ -5639,24 +5620,30 @@ public final class MainActivity extends Activity implements Events.Listener {
                     ui.postDelayed(this, 120);
                 }
             };
-            ui.postDelayed(progress, 120);
-
-            player.setOnCompletionListener(done -> {
+            resetVoiceControls = () -> {
                 ui.removeCallbacks(progress);
                 play.setImageResource(R.drawable.ic_messenger_play);
                 play.setContentDescription(getString(R.string.play_clip));
                 track.setProgress(0);
                 time.setText(clock(seconds));
+            };
+            player.setOnCompletionListener(done -> {
+                if (voicePlayer != done) return;
                 stopVoicePlayback();
-                file.delete();
                 // Следующее — только если о нём просили и оно есть.
                 if (chatPreference("voice_autoplay", false)) {
                     Runnable next = nextVoiceAfter(play);
                     if (next != null) ui.postDelayed(next, 250);
                 }
             });
+            player.start();
+            ui.postDelayed(progress, 120);
         } catch (Exception error) {
+            stopVoicePlayback();
             toast(getString(R.string.voice_play_failed));
+        } finally {
+            // MediaPlayer holds its own descriptor after setDataSource().
+            if (file != null) file.delete();
         }
     }
 
@@ -5952,6 +5939,9 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (voicePlayer == null) return;
         voicePlayer.release();
         voicePlayer = null;
+        activeVoiceButton = null;
+        if (resetVoiceControls != null) resetVoiceControls.run();
+        resetVoiceControls = null;
     }
 
     private int dp(float value) {

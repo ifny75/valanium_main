@@ -34,7 +34,8 @@ final class MotionSpring {
     }
 
     void animateTo(float value) {
-        if (value != target) release(position, velocity, value);
+        if (!ValueAnimator.areAnimatorsEnabled()) snap(value);
+        else if (value != target) release(position, velocity, value);
     }
 
     void release(float from, float speed, float to) {

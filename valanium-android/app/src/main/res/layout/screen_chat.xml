@@ -13,11 +13,11 @@
             android:layout_marginStart="10dp" android:text="@string/app_name" android:textColor="@color/valanium_white"
             android:fontFamily="@font/inter_medium" android:textStyle="bold" android:letterSpacing="-0.035" android:textSize="24sp" />
         <LinearLayout android:id="@+id/status" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="48dp" android:gravity="center_vertical" android:paddingStart="10dp">
+            android:layout_height="48dp" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="0dp">
             <ImageView android:id="@+id/chat_lock" android:layout_width="13dp" android:layout_height="13dp"
                 android:contentDescription="@null" android:src="@drawable/ic_messenger_lock" />
             <TextView android:id="@+id/encryption_label" android:layout_width="wrap_content" style="@style/Valanium.Micro"
-                android:layout_marginStart="3dp" android:text="E2EE" android:maxLines="1" />
+                android:layout_marginStart="3dp" android:text="@string/encryption_short" android:maxLines="1" />
             <View android:id="@+id/status_dot" android:layout_width="7dp" android:layout_height="7dp"
                 android:layout_marginStart="5dp" android:background="@drawable/status_dot" />
             <TextView android:id="@+id/status_text" style="@style/Valanium.Micro" android:visibility="gone" />
@@ -44,10 +44,10 @@
     <LinearLayout android:id="@+id/list_tabs" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center_vertical">
         <Button android:id="@+id/tab_chats" style="@style/Valanium.Segment" android:background="@null"
-            android:layout_height="46dp" android:textSize="17sp" android:paddingStart="0dp" android:text="@string/tab_chats" />
+            android:layout_height="46dp" android:textSize="17sp" android:paddingStart="0dp" android:paddingEnd="6dp" android:text="@string/tab_chats" />
         <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
         <Button android:id="@+id/tab_requests" style="@style/Valanium.Segment" android:background="@null"
-            android:layout_height="46dp" android:textSize="15sp" android:paddingEnd="0dp" android:text="@string/requests_label" />
+            android:layout_height="46dp" android:textSize="15sp" android:paddingEnd="0dp" android:paddingStart="6dp" android:text="@string/requests_label" />
     </LinearLayout>
 
     <FrameLayout

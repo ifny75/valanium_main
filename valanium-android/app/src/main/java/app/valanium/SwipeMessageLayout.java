@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -25,6 +26,9 @@ final class SwipeMessageLayout extends FrameLayout {
     private final TextView previous;
     private final List<Action> actions;
     private MessageSwipe gesture;
+    private MotionSpring returnMotion;
+    private VelocityTracker tracker;
+    private float dragOrigin;
     private float startX, startY;
     private int displayed = -1;
     private boolean ignored;
@@ -65,7 +69,6 @@ final class SwipeMessageLayout extends FrameLayout {
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            bubble.animate().cancel(); bubble.setTranslationX(0);
             indicator.animate().cancel(); indicator.setAlpha(0);
             previous.animate().cancel(); previous.setAlpha(0);
             displayed = -1; ignored = false;
@@ -75,13 +78,18 @@ final class SwipeMessageLayout extends FrameLayout {
             float room = outgoing ? startX : getWidth() - startX;
             float maximum = Math.max(44, Math.min(240, room / density - 8));
             gesture = new MessageSwipe(actions.size(), maximum, outgoing ? -1 : 1);
-            if (bubble.getWidth() > 0 && (startX < bubble.getLeft() || startX > bubble.getRight()
+            if (bubble.getWidth() > 0 && (startX < bubble.getX() || startX > bubble.getX() + bubble.getWidth()
                     || startY < bubble.getTop() || startY > bubble.getBottom())) ignored = true;
         } else if (event.getPointerCount() > 1) {
             cancelGesture(); ignored = true;
         } else if (!ignored && gesture != null && event.getActionMasked() == MotionEvent.ACTION_MOVE
                 && gesture.move((event.getX() - startX) / density, (event.getY() - startY) / density)) {
             getParent().requestDisallowInterceptTouchEvent(true);
+            // Keep selection thresholds relative to this drag, even if the previous one is settling.
+            dragOrigin = bubble.getTranslationX();
+            if (returnMotion != null) returnMotion.snap(dragOrigin);
+            tracker = VelocityTracker.obtain();
+            tracker.addMovement(event);
             renderSelection();
             return true;
         }
@@ -91,6 +99,7 @@ final class SwipeMessageLayout extends FrameLayout {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (gesture == null || ignored) return false;
         if (event.getPointerCount() > 1) { cancelGesture(); ignored = true; return true; }
+        if (tracker != null) tracker.addMovement(event);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
                 gesture.move((event.getX() - startX) / density, (event.getY() - startY) / density);
@@ -99,7 +108,12 @@ final class SwipeMessageLayout extends FrameLayout {
             case MotionEvent.ACTION_UP:
                 gesture.move((event.getX() - startX) / density, (event.getY() - startY) / density);
                 int selected = gesture.release(false);
-                resetVisuals();
+                float speed = 0;
+                if (tracker != null) {
+                    tracker.computeCurrentVelocity(1000, dp(1350));
+                    speed = tracker.getXVelocity();
+                }
+                resetVisuals(speed);
                 if (selected >= 0) {
                     performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                     actions.get(selected).run.run();
@@ -112,7 +126,7 @@ final class SwipeMessageLayout extends FrameLayout {
     }
 
     private void renderSelection() {
-        bubble.setTranslationX(MessageSwipe.boundedOffset(gesture.offset * density,
+        bubble.setTranslationX(MessageSwipe.boundedOffset(dragOrigin + gesture.offset * density,
                 bubble.getLeft(), bubble.getRight(), getWidth()));
         int next = gesture.active;
         if (next == displayed) return;
@@ -133,13 +147,20 @@ final class SwipeMessageLayout extends FrameLayout {
 
     private void cancelGesture() {
         if (gesture != null) gesture.release(true);
-        resetVisuals();
+        resetVisuals(0);
     }
 
-    private void resetVisuals() {
+    private void resetVisuals(float speed) {
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-        bubble.animate().translationX(0).setDuration(180)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        if (tracker != null) { tracker.recycle(); tracker = null; }
+        if (returnMotion == null) {
+            returnMotion = new MotionSpring(value -> bubble.setTranslationX(
+                    MessageSwipe.boundedOffset(value, bubble.getLeft(), bubble.getRight(), getWidth())));
+        }
+        float offset = bubble.getTranslationX();
+        // Keep a fast reversal from crossing the rest position.
+        float velocity = offset > 0 ? Math.max(-20 * offset, speed) : Math.min(-20 * offset, speed);
+        returnMotion.release(offset, velocity, 0);
         indicator.animate().alpha(0).translationY(-dp(12)).setDuration(120).start();
         previous.animate().alpha(0).setDuration(100).start();
         if (gesture != null) gesture.reset();
@@ -147,7 +168,8 @@ final class SwipeMessageLayout extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        bubble.animate().cancel(); bubble.setTranslationX(0);
+        if (tracker != null) { tracker.recycle(); tracker = null; }
+        if (returnMotion != null) returnMotion.snap(0);
         indicator.animate().cancel(); indicator.setAlpha(0);
         previous.animate().cancel(); previous.setAlpha(0);
         if (gesture != null) gesture.reset();

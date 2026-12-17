@@ -461,4 +461,5 @@
     <string name="go_back">Назад</string>
     <string name="play_clip">Воспроизвести</string>
     <string name="stop_clip">Остановить</string>
+    <string name="encryption_short" translatable="false">E2EE</string>
 </resources>

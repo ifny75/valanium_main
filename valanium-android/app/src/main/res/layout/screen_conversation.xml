@@ -21,7 +21,7 @@
                 <ImageView android:id="@+id/peer_lock" android:layout_width="11dp" android:layout_height="11dp"
                     android:contentDescription="@null" android:src="@drawable/ic_messenger_lock" />
                 <TextView style="@style/Valanium.Micro" android:layout_width="wrap_content"
-                    android:layout_marginStart="3dp" android:text="E2EE" />
+                    android:layout_marginStart="3dp" android:text="@string/encryption_short" />
                 <app.valanium.TypingIndicator android:id="@+id/peer_typing_dots" android:layout_width="26dp"
                     android:layout_height="14dp" android:visibility="gone" android:contentDescription="@string/typing" />
                 <TextView android:id="@+id/peer_state" style="@style/Valanium.Micro" android:maxLines="1"
