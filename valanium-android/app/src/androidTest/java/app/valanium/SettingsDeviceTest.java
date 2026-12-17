@@ -93,6 +93,7 @@ public final class SettingsDeviceTest extends InstrumentationTestCase {
             context.getSharedPreferences("appearance", 0).edit().putBoolean("screen_privacy", false)
                     .putString("transport", "onion").commit();
             call(activity, "resetAppearance", new Class<?>[]{});
+            assertEquals(14, call(activity, "messageTextSp", new Class<?>[]{}));
             assertFalse(context.getSharedPreferences("appearance", 0).getBoolean("screen_privacy", true));
             assertEquals("onion", context.getSharedPreferences("appearance", 0).getString("transport", ""));
             assertEquals(Color.rgb(70, 89, 237), call(activity, "accentColor", new Class<?>[]{}));

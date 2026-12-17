@@ -28,6 +28,7 @@ public final class DeliveryAndVerificationDeviceTest extends InstrumentationTest
         catch(Exception e){throw new AssertionError(e);}
     }
     private boolean hasText(View view,String needle) {
+        if(view.getContentDescription()!=null && view.getContentDescription().toString().contains(needle))return true;
         if(view instanceof TextView && ((TextView)view).getText().toString().contains(needle))return true;
         if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++)if(hasText(((ViewGroup)view).getChildAt(i),needle))return true;
         return false;
@@ -54,6 +55,10 @@ public final class DeliveryAndVerificationDeviceTest extends InstrumentationTest
                 View queued=(View)call(activity,"buildBubble",new Class<?>[]{String.class,boolean.class,String.class},body,true,peer);
                 assertTrue(hasText(queued,"В очереди"));
                 assertFalse(hasText(queued,"Принято сервером"));
+                TextView status=queued.findViewWithTag("delivery");
+                assertTrue(status.getContentDescription().toString().contains("В очереди"));
+                assertNotNull(status.getCompoundDrawablesRelative()[2]);
+                assertFalse(status.getText().toString().contains("В очереди"));
                 JSONObject verify=new JSONObject().put("peer_device",peer).put("safety_number","001002003 004005006 007008009")
                         .put("qr_payload","valanium-verify:v1:"+"a".repeat(64)).put("verified",false).put("epoch",1).put("epoch_code","001002");
                 call(activity,"showVerification",new Class<?>[]{JSONObject.class},verify);

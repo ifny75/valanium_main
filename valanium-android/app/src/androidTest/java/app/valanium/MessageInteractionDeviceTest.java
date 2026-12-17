@@ -44,6 +44,36 @@ public final class MessageInteractionDeviceTest extends InstrumentationTestCase 
         return count;
     }
 
+    public void testMetadataWrapsWithoutCoveringMessage() {
+        Context context = getInstrumentation().getTargetContext();
+        getInstrumentation().runOnMainSync(() -> {
+            float density = context.getResources().getDisplayMetrics().density;
+            TextView body = new TextView(context);
+            TextView status = new TextView(context);
+            body.setTextSize(14);
+            status.setTextSize(10);
+            status.setText("19:20");
+            MessageLine line = new MessageLine(context, body, status, (int) (320 * density), (int) (7 * density));
+            int width = View.MeasureSpec.makeMeasureSpec((int) (270 * density), View.MeasureSpec.AT_MOST);
+            for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                line.setLayoutDirection(direction);
+                for (String message : new String[]{"OK", "One line\nAnother", "Long text ".repeat(20)}) {
+                    body.setText(message);
+                    line.measure(width, 0);
+                    line.layout(0, 0, line.getMeasuredWidth(), line.getMeasuredHeight());
+                    if (message.equals("OK")) {
+                        assertTrue(status.getTop() < body.getBottom());
+                        assertTrue(status.getLeft() >= body.getRight() || status.getRight() <= body.getLeft());
+                    } else {
+                        assertTrue(status.getTop() >= body.getBottom());
+                    }
+                    assertTrue(status.getRight() <= line.getWidth());
+                    assertTrue(line.getWidth() <= View.MeasureSpec.getSize(width));
+                }
+            }
+        });
+    }
+
     public void testNativeSwipeExecutesOnlyOnReleaseAndCancelDoesNothing() throws Exception {
         Context context = getInstrumentation().getTargetContext();
         assertEquals("app.valanium.qa", context.getPackageName());
@@ -51,9 +81,11 @@ public final class MessageInteractionDeviceTest extends InstrumentationTestCase 
             AtomicInteger calls = new AtomicInteger();
             TextView bubble = new TextView(context); bubble.setText("Test message");
             SwipeMessageLayout layout = new SwipeMessageLayout(context, bubble,
-                    Arrays.asList(new SwipeMessageLayout.Action("Reply", "↩", calls::incrementAndGet)), 0xff8251dd, true);
+                    Arrays.asList(new SwipeMessageLayout.Action("Reply", R.drawable.ic_reply, calls::incrementAndGet)), 0xff8251dd, true);
             android.widget.FrameLayout parent = new android.widget.FrameLayout(context);
             parent.addView(layout);
+            assertEquals(0f, layout.getChildAt(0).getAlpha(), 0f);
+            assertEquals(0f, layout.getChildAt(1).getAlpha(), 0f);
             float d = context.getResources().getDisplayMetrics().density;
             touch(layout, true, MotionEvent.ACTION_DOWN, 220 * d, 40 * d);
             assertTrue(touch(layout, true, MotionEvent.ACTION_MOVE, 150 * d, 41 * d));
@@ -78,7 +110,7 @@ public final class MessageInteractionDeviceTest extends InstrumentationTestCase 
                     TextView bubble = new TextView(context);
                     bubble.setText("АГА"); bubble.setWidth(Math.round(bubbleWidth * d));
                     SwipeMessageLayout layout = new SwipeMessageLayout(context, bubble,
-                            Arrays.asList(new SwipeMessageLayout.Action("Reply", "↩", calls::incrementAndGet)),
+                            Arrays.asList(new SwipeMessageLayout.Action("Reply", R.drawable.ic_reply, calls::incrementAndGet)),
                             0xff8251dd, outgoing);
                     android.widget.FrameLayout parent = new android.widget.FrameLayout(context);
                     parent.addView(layout, new android.widget.FrameLayout.LayoutParams(-1, -2));

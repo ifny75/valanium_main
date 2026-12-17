@@ -49,7 +49,14 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
 
     private void capture(String name) throws Exception {
         Thread.sleep(640);
-        assertTrue("An overlay obscures the preview", activity.hasWindowFocus());
+        if ("actions".equals(name)) {
+            android.view.accessibility.AccessibilityNodeInfo root = getInstrumentation().getUiAutomation().getRootInActiveWindow();
+            assertNotNull(root);
+            assertEquals("app.valanium.qa.visual", root.getPackageName().toString());
+            assertFalse(root.findAccessibilityNodeInfosByText("Ответить").isEmpty());
+        } else {
+            assertTrue("An overlay obscures the preview", activity.hasWindowFocus());
+        }
         Bitmap bitmap = getInstrumentation().getUiAutomation().takeScreenshot();
         assertNotNull(bitmap);
         try (FileOutputStream stream = new FileOutputStream(
@@ -121,6 +128,10 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
     }
 
     private void populateThread() throws Exception {
+        populateThread(false);
+    }
+
+    private void populateThread(boolean longText) throws Exception {
         Field peer = MainActivity.class.getDeclaredField("currentPeer");
         peer.setAccessible(true);
         peer.set(activity, PEER);
@@ -136,12 +147,22 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
         message.setAccessible(true);
         String[] lines = {"Привет! Мы сегодня в силе? 👀", "Да! Заканчиваю пару дел.",
                 "image", "voice", "Всё, я за 😍", "Тогда встречаемся в семь!"};
+        if (longText) {
+            lines[4] = "Забронировал столик у окна на семь. Если задержишься, напиши мне по дороге.";
+            lines[5] = "Отлично, я уже выхожу.\nДо встречи!";
+        }
         for (int i = 0; i < lines.length; i++) {
             String id = "qa-" + i;
             JSONObject json = new JSONObject().put("type", "text").put("id", id).put("text", lines[i]);
             if (i == 2) json.put("type", "image").put("data", fixture("cafe"));
             if (i == 3) json.put("type", "voice").put("duration", 2).put("data", silentAudio());
-            ((Set<String>) field(activity, "readIds")).add(id);
+            if (longText && (i == 1 || i == 4)) {
+                ((Set<String>) field(activity, "readIds")).remove(id);
+                ((Map<String,String>) field(activity, "deliveryStates")).put("sample-0:" + id,
+                        i == 1 ? "accepted" : "delivered");
+            } else {
+                ((Set<String>) field(activity, "readIds")).add(id);
+            }
             timeline.add(message.invoke(null, "\u2063OBS1:" + json, i == 1 || i == 4,
                     System.currentTimeMillis() - (30 - 5 * i) * 60000L, id));
         }
@@ -153,7 +174,7 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
         Context context = getInstrumentation().getTargetContext();
         assertEquals("app.valanium.qa.visual", context.getPackageName());
         context.getSharedPreferences("appearance", 0).edit().putString("theme","dark").putString("language", "ru")
-                .putBoolean("screen_privacy", false).putString("wallpaper", "none").remove("accent_color").commit();
+                .remove("message_text_size").remove("large_text").putBoolean("screen_privacy", false).putString("wallpaper", "none").remove("accent_color").commit();
         getInstrumentation().runOnMainSync(() -> I18n.apply(context));
         activity = (MainActivity) getInstrumentation().startActivitySync(new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
@@ -203,6 +224,45 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 activity.findViewById(R.id.open_settings).performClick();
             });
             capture("settings");
+            step(() -> {
+                assertTrue(activity.findViewById(R.id.settings_avatar).isShown());
+                assertEquals(14, call("messageTextSp", new Class<?>[0]));
+                activity.findViewById(R.id.open_privacy).performClick();
+            });
+            capture("privacy");
+            step(() -> {
+                Field rules = MainActivity.class.getDeclaredField("privacy");
+                rules.setAccessible(true);
+                JSONObject model = new JSONObject();
+                for (String id : new String[]{"media", "voice", "files", "calls", "link_previews"})
+                    model.put(id, new JSONObject().put("scope", "contacts"));
+                rules.set(activity, model);
+                ((android.view.ViewGroup) activity.findViewById(R.id.privacy_sections)).getChildAt(2).performClick();
+            });
+            capture("rules");
+            step(() -> activity.findViewById(R.id.privacy_section_back).performClick());
+            step(() -> activity.findViewById(R.id.privacy_back).performClick());
+            step(() -> activity.findViewById(R.id.open_appearance).performClick());
+            capture("appearance");
+            step(() -> activity.findViewById(R.id.appearance_back).performClick());
+            step(() -> activity.findViewById(R.id.open_connection).performClick());
+            capture("connection");
+            step(() -> {
+                View details = activity.findViewById(R.id.network_details);
+                details.performClick();
+                assertTrue(activity.findViewById(R.id.network_info).isShown());
+                details.performClick();
+                assertFalse(activity.findViewById(R.id.network_info).isShown());
+                activity.findViewById(R.id.connection_back).performClick();
+            });
+            step(() -> activity.findViewById(R.id.open_protection).performClick());
+            capture("protection");
+            step(() -> activity.findViewById(R.id.protection_back).performClick());
+            step(() -> activity.findViewById(R.id.open_chat_settings).performClick());
+            capture("messages");
+            step(() -> activity.findViewById(R.id.chat_settings_back).performClick());
+            step(() -> ((android.widget.ScrollView) activity.findViewById(R.id.settings_scroll)).fullScroll(View.FOCUS_DOWN));
+            capture("settings-bottom");
             step(() -> activity.findViewById(R.id.settings_back).performClick());
             step(() -> {
                 activity.findViewById(R.id.nav_chats).performClick();
@@ -210,7 +270,23 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 call("setTheme", new Class<?>[]{String.class}, "light");
             });
             capture("light");
+            step(() -> activity.findViewById(R.id.open_settings).performClick());
+            step(() -> ((android.widget.ScrollView) activity.findViewById(R.id.settings_scroll)).fullScroll(View.FOCUS_UP));
+            capture("settings-day");
+            step(() -> activity.findViewById(R.id.settings_back).performClick());
             step(this::populateThread);
+            capture("hidden");
+            step(() -> {
+                View hidden = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-2");
+                assertTrue(hidden.getWidth() > 150 * hidden.getResources().getDisplayMetrics().density);
+                android.view.ViewGroup content = (android.view.ViewGroup) ((android.view.ViewGroup) hidden).getChildAt(0);
+                content.getChildAt(2).performClick();
+                assertNotSame(hidden, activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-2"));
+                Field rules = MainActivity.class.getDeclaredField("privacy");
+                rules.setAccessible(true);
+                rules.set(activity, null);
+                populateThread();
+            });
             capture("thread");
             step(() -> {
                 View track = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-3");
@@ -268,7 +344,15 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 play.performClick();
                 assertEquals(activity.getString(R.string.play_clip), play.getContentDescription());
                 assertNull(field(activity, "voicePlayer"));
+                populateThread(true);
             });
+            capture("multiline");
+            step(() -> {
+                View message = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-4");
+                assertTrue(message.performClick());
+            });
+            capture("actions");
+            getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }

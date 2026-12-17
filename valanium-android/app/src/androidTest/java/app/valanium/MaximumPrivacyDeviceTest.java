@@ -35,7 +35,7 @@ public final class MaximumPrivacyDeviceTest extends InstrumentationTestCase {
 
     public void testButtonAppliesToAnExistingDocumentAndSelectsOnion() throws Exception {
         Context context = getInstrumentation().getTargetContext();
-        assertEquals("Refusing real account", "app.valanium.qa", context.getPackageName());
+        assertEquals("Refusing real account", "app.valanium.qa.privacy", context.getPackageName());
         context.getSharedPreferences("appearance", 0).edit().putString("transport", "basic")
                 .putBoolean("onion_default_v1", true).putBoolean("screen_privacy", false).commit();
         Activity activity = getInstrumentation().startActivitySync(
@@ -52,6 +52,20 @@ public final class MaximumPrivacyDeviceTest extends InstrumentationTestCase {
             call(activity, "show", new Class<?>[]{View.class}, activity.findViewById(R.id.screen_privacy));
             activity.findViewById(R.id.privacy_maximize).performClick();
         });
+        getInstrumentation().waitForIdleSync();
+        assertEquals("Changes require confirmation", "everyone", scope(activity, "presence"));
+        android.app.UiAutomation automation = getInstrumentation().getUiAutomation();
+        automation.waitForIdle(250, 4000);
+        android.view.accessibility.AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        assertNotNull(root);
+        assertEquals("app.valanium.qa.privacy", root.getPackageName().toString());
+        String action = activity.getString(R.string.maximum_enable);
+        boolean confirmed = false;
+        for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(action)) {
+            if (node.getText() != null && action.equalsIgnoreCase(node.getText().toString()))
+                confirmed = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        assertTrue("Confirmation button", confirmed);
         deadline = System.currentTimeMillis() + 5000;
         while (!"nobody".equals(scope(activity, "discoverable")) && System.currentTimeMillis() < deadline) Thread.sleep(50);
         for (String name : new String[]{"presence", "typing", "read_receipts", "discoverable", "link_previews"})
