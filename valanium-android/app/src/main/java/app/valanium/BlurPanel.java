@@ -27,7 +27,31 @@ import android.widget.FrameLayout;
  * list этого элемента уже пишется. Софтверный холст такой петли не создаёт.
  */
 public class BlurPanel extends FrameLayout {
-    private static final float RADIUS_DP = 26f;
+    private final Paint selection = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float selectedIndex;
+    private boolean anchored;
+    private final MotionSpring highlight = new MotionSpring(value -> {
+        selectedIndex = value;
+        invalidate();
+    });
+
+    void select(int index, boolean light) {
+        selection.setColor(light ? 0x16000000 : 0x21ffffff);
+        if (anchored && isShown()) highlight.animateTo(index);
+        else highlight.snap(index);
+        anchored = true;
+        invalidate();
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        View track = getChildAt(0);
+        float inset = track.getPaddingLeft();
+        float width = (getWidth() - inset * 2) / 3f;
+        float start = inset + width * selectedIndex;
+        float radius = getHeight() / 2f;
+        canvas.drawRoundRect(start, inset, start + width, getHeight() - inset, radius, radius, selection);
+        super.dispatchDraw(canvas);
+    }
     /** Во сколько раз уменьшать снимок. */
     private static final int SCALE = 4;
     /** Радиус каждого прохода на уменьшенном снимке. */
@@ -57,13 +81,6 @@ public class BlurPanel extends FrameLayout {
 
     /** Что размывать: экран под островком. */
     private View source;
-    private int accent = Color.rgb(151, 112, 255);
-
-    public void setAccent(int color) {
-        accent = color;
-        backdropDirty = true;
-        invalidate();
-    }
 
     public BlurPanel(Context context) { this(context, null); }
 
@@ -180,7 +197,7 @@ public class BlurPanel extends FrameLayout {
         backdropDirty = false;
         }
 
-        float radius = RADIUS_DP * getResources().getDisplayMetrics().density;
+        float radius = height / 2f;
         clip.reset();
         clip.addRoundRect(0, 0, width, height, radius, radius, Path.Direction.CW);
         source_rect.set(0, 0, small, tall);
@@ -189,9 +206,6 @@ public class BlurPanel extends FrameLayout {
         canvas.save();
         canvas.clipPath(clip);
         canvas.drawBitmap(shot, source_rect, target, paint);
-        paint.setColor(Color.argb(30, Color.red(accent), Color.green(accent), Color.blue(accent)));
-        canvas.drawRect(target, paint);
-        paint.setColor(Color.WHITE);
         canvas.restore();
     }
 

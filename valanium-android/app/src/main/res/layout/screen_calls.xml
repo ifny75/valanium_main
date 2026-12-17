@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen_calls" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:visibility="gone">
+    <LinearLayout style="@style/Valanium.TopBar" android:layout_height="72dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_medium" android:letterSpacing="-0.025" android:textStyle="bold"
+            android:text="@string/tab_calls" android:textColor="@color/valanium_white" android:textSize="24sp" />
+    </LinearLayout>
+    <TextView style="@style/Valanium.Muted" android:text="@string/call_contacts" android:layout_marginBottom="12dp" />
+    <ListView android:id="@+id/call_list" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:clipToPadding="false" android:divider="@null" android:listSelector="@android:color/transparent" android:scrollbars="none" />
+</LinearLayout>

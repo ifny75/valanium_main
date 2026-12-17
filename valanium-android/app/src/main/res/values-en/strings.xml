@@ -451,4 +451,11 @@
     <string name="app_password_set">Set an app password</string>
     <string name="app_password_off">Turn off the app password</string>
     <string name="app_password_change">Change password</string>
+    <string name="tab_calls">Calls</string>
+    <string name="call_contacts">Who would you like to call?</string>
+    <string name="call_action">Call</string>
+    <string name="no_calls_hint">Start a direct chat to make a call</string>
+    <string name="attach_image">Attach photo</string>
+    <string name="messenger_search">Search or enter an OBS code</string>
+    <string name="secure_message_hint">Secure message…</string>
 </resources>

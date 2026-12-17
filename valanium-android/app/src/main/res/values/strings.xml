@@ -451,4 +451,11 @@
     <string name="app_password_set">Установить пароль приложения</string>
     <string name="app_password_off">Отключить пароль приложения</string>
     <string name="app_password_change">Сменить пароль</string>
+    <string name="tab_calls">Звонки</string>
+    <string name="call_contacts">Кому позвонить</string>
+    <string name="call_action">Позвонить</string>
+    <string name="no_calls_hint">Для звонка начните личный чат</string>
+    <string name="attach_image">Прикрепить фото</string>
+    <string name="messenger_search">Поиск или код OBS-…</string>
+    <string name="secure_message_hint">Защищённое сообщение…</string>
 </resources>

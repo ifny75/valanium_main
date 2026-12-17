@@ -36,7 +36,7 @@ public final class UiPolishDeviceTest extends InstrumentationTestCase {
                 int green=Color.rgb(103,212,163);
                 call(activity,"setAccent",new Class<?>[]{int.class},green);
                 assertEquals(green,activity.findViewById(R.id.entry_submit).getBackgroundTintList().getDefaultColor());
-                assertTrue(activity.findViewById(R.id.chat_logo) instanceof TextView);
+                assertTrue(activity.findViewById(R.id.chat_logo) instanceof android.widget.ImageView);
                 assertEquals(View.GONE,activity.findViewById(R.id.status_text).getVisibility());
                 call(activity,"setTheme",new Class<?>[]{String.class},"light");
                 assertEquals(Color.rgb(16,16,16),((TextView)activity.findViewById(R.id.profile_name)).getCurrentTextColor());

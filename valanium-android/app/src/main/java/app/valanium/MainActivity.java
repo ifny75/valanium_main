@@ -94,6 +94,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     private static final String SERVER_AUTO_URL = "valanium://auto";
     private static final String TRANSPORT_KEY = "transport";
     private static final int LEGACY_VIOLET = Color.rgb(124, 0, 255);
+    private static final int MESSENGER_BLUE = 0xff4659ed;
     private static final int FRIENDLY_VIOLET = Color.rgb(151, 112, 255);
     /** Какой узел выбран вторым плечом. Пусто — выбирает сеть. */
     private static final String HOP_KEY = "multihop_node";
@@ -182,7 +183,6 @@ public final class MainActivity extends Activity implements Events.Listener {
      */
     private int navDirection = 1;
     /** Не переигрывать motion выбранной вкладки при обычной перекраске экрана. */
-    private int activeNavigation = View.NO_ID;
 
     /** Чем сейчас отфильтрован список переписок. Пусто — показываем всё. */
     private String listFilter = "";
@@ -315,6 +315,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private View screenMigrate;
     private View screenEntry;
     private View screenChat;
+    private View screenCalls;
+    private VirtualListAdapter<String> callListAdapter;
     private View screenConversation;
     private View screenProfile;
     private View screenSettings;
@@ -417,6 +419,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         screenMigrate = findViewById(R.id.screen_migrate);
         screenEntry = findViewById(R.id.screen_entry);
         screenChat = findViewById(R.id.screen_chat);
+        screenCalls = findViewById(R.id.screen_calls);
         screenConversation = findViewById(R.id.screen_conversation);
         screenProfile = findViewById(R.id.screen_profile);
         screenSettings = findViewById(R.id.screen_settings);
@@ -511,7 +514,8 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.open_profile_row).setOnClickListener(v -> open(screenProfile));
         findViewById(R.id.chat_code_row).setOnClickListener(v -> copyChatCode());
         findViewById(R.id.nav_chats).setOnClickListener(v -> switchTab(screenChat));
-        findViewById(R.id.nav_settings).setOnClickListener(v -> switchTab(screenSettings));
+        findViewById(R.id.nav_calls).setOnClickListener(v -> switchTab(screenCalls));
+        findViewById(R.id.open_settings).setOnClickListener(v -> open(screenSettings));
         findViewById(R.id.nav_profile).setOnClickListener(v -> switchTab(screenProfile));
         findViewById(R.id.security_back).setOnClickListener(v -> goBack());
         findViewById(R.id.admin_back).setOnClickListener(v -> goBack());
@@ -606,7 +610,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         // Reserve the measured island height, including its margin, outside root content.
         tabBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int reserve = tabBar.getHeight() + ((FrameLayout.LayoutParams) tabBar.getLayoutParams()).bottomMargin + dp(12);
-            for (View page : new View[]{screenChat, screenSettings, screenProfile}) {
+            for (View page : new View[]{screenChat, screenCalls, screenProfile}) {
                 if (page instanceof ScrollView) {
                     ScrollView scroll = (ScrollView) page;
                     scroll.setClipToPadding(false);
@@ -624,7 +628,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 if (page instanceof ViewGroup) ((ViewGroup) page).setClipToPadding(false);
                 // Keep the chat viewport behind the island; reserve space inside each list.
                 page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), 0);
-                for (int id : new int[]{R.id.contact_list, R.id.request_list}) {
+                for (int id : new int[]{R.id.contact_list, R.id.request_list, R.id.call_list}) {
                     View list = findViewById(id);
                     if (list instanceof ViewGroup) ((ViewGroup) list).setClipToPadding(false);
                     list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), reserve);
@@ -892,21 +896,12 @@ public final class MainActivity extends Activity implements Events.Listener {
         }
     }
 
-    /** Скругление только снизу: сверху панель составляет одно целое со status bar. */
     private void applyTopBarBackground(View view) {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(topBarColor());
-        float radius = dp(22);
-        background.setCornerRadii(new float[]{0, 0, 0, 0, radius, radius, radius, radius});
-        view.setBackground(background);
-        view.setElevation(dp(4));
+        view.setBackgroundColor(topBarColor());
+        view.setElevation(1f);
     }
 
-    /** Один оттенок у системной области и самой панели — без горизонтального шва. */
-    private int topBarColor() {
-        int panel = themePanel();
-        return "black".equals(themeName()) ? panel : blend(panel, accentColor(), .94f);
-    }
+    private int topBarColor() { return themeBackground(); }
 
     private int systemTopColor() {
         return containsTopBar(currentScreen) ? topBarColor() : themeBackground();
@@ -1007,7 +1002,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             SharedPreferences.Editor visual = preferences.edit();
             if (!preferences.contains("accent_color")
                     || preferences.getInt("accent_color", LEGACY_VIOLET) == LEGACY_VIOLET) {
-                visual.putInt("accent_color", FRIENDLY_VIOLET);
+                visual.putInt("accent_color", MESSENGER_BLUE);
             }
             if (!preferences.contains("dividers")) visual.putString("dividers", "soft");
             visual.putBoolean("friendly_visual_v1", true).apply();
@@ -1054,7 +1049,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             @Override public void onStopTrackingTouch(SeekBar bar) { reloadHistory(); }
         });
         findViewById(R.id.accent_white).setOnClickListener(v -> setAccent(Color.rgb(244,244,244)));
-        findViewById(R.id.accent_blue).setOnClickListener(v -> setAccent(Color.rgb(112,168,255)));
+        findViewById(R.id.accent_blue).setOnClickListener(v -> setAccent(MESSENGER_BLUE));
         findViewById(R.id.accent_violet).setOnClickListener(v -> setAccent(FRIENDLY_VIOLET));
         findViewById(R.id.accent_green).setOnClickListener(v -> setAccent(Color.rgb(103,212,163)));
         findViewById(R.id.accent_coral).setOnClickListener(v -> setAccent(Color.rgb(237,134,116)));
@@ -1466,18 +1461,34 @@ public final class MainActivity extends Activity implements Events.Listener {
     private int themeBackground() {
         switch (themeName()) {
             case "black": return Color.rgb(0, 0, 0);
-            case "light": return Color.rgb(246, 244, 248);
-            default: return Color.rgb(11, 11, 14);
+            case "light": return Color.WHITE;
+            default: return Color.rgb(7, 7, 8);
         }
     }
 
-    private GradientDrawable chatRowBackground() {
-        int base = themePanel();
-        GradientDrawable row = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{"black".equals(themeName()) ? base : blend(base, accentColor(), .93f), base});
-        row.setCornerRadius(dp(26));
-        row.setStroke(dp(1), "light".equals(themeName()) ? Color.argb(40, 0, 0, 0) : getColor(R.color.valanium_line));
-        return row;
+    private GradientDrawable pill(int fill, int edge) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(999));
+        if (edge != 0) shape.setStroke(1, edge);
+        return shape;
+    }
+
+    private void styleMessenger() {
+        boolean light = "light".equals(themeName());
+        int surface = light ? 0xfff3f4f6 : 0xff141416;
+        int line = light ? 0x14000000 : 0x26ffffff;
+        tabBar.setBackground(pill(light ? 0xeefafafa : 0xd8121214, light ? 0x22000000 : 0x50ffffff));
+        findViewById(R.id.open_settings).setBackground(pill(surface, line));
+        findViewById(R.id.search_bar).setBackground(pill(surface, line));
+        newPeer.setTextColor(themeText());
+        newPeer.setHintTextColor(dimText());
+        for (int id : new int[]{R.id.chat_logo, R.id.open_settings, R.id.open_chat,
+                R.id.search_icon, R.id.chat_lock}) {
+            ImageView image = findViewById(id);
+            image.setImageTintList(ColorStateList.valueOf(
+                    id == R.id.search_icon || id == R.id.chat_lock ? dimText() : themeText()));
+        }
     }
 
     private int themePanel() {
@@ -1522,18 +1533,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         super.setTheme("light".equals(themeName())?R.style.Valanium_Theme_Light:R.style.Valanium_Theme);
         int background = themeBackground();
         View root = findViewById(R.id.app_root);
-        if ("black".equals(themeName())) {
-            root.setBackgroundColor(background);
-        } else {
-            GradientDrawable ambience = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{
-                            blend(background, accentColor(), .94f),
-                            background,
-                            blend(background, accentColor(), .97f),
-                    });
-            root.setBackground(ambience);
-        }
+        root.setBackgroundColor(background);
         // Верхняя панель начинается сразу под системными значками; одинаковый
         // цвет убирает видимый шов и превращает их в одну полноширинную шапку.
         updateSystemTopSurface();
@@ -1913,8 +1913,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private int accentColor() {
-        return appearancePreferences == null ? FRIENDLY_VIOLET
-                : appearancePreferences.getInt("accent_color", FRIENDLY_VIOLET);
+        return appearancePreferences == null ? MESSENGER_BLUE
+                : appearancePreferences.getInt("accent_color", MESSENGER_BLUE);
     }
 
     private void setAccent(int color) {
@@ -1938,7 +1938,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         privateRegistration.setTrackTintList(new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
                 new int[]{(accent & 0x00ffffff) | 0x66000000, Color.DKGRAY}));
-        if (tabBar != null) tabBar.setAccent(accent);
+        styleMessenger();
         if (currentScreen != null) updateTabBar(currentScreen);
         showList(requestList.getVisibility() == View.VISIBLE ? LIST_REQUESTS : LIST_CHATS);
         int text = Color.luminance(accent) > .4 ? Color.rgb(16, 16, 16) : Color.WHITE;
@@ -1948,10 +1948,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             button.setBackgroundTintList(ColorStateList.valueOf(accent));
             button.setTextColor(text);
         }
-        // Кнопка «добавить» рисуется значком: у неё красится сам значок, а не текст.
-        ImageView add = findViewById(R.id.open_chat);
-        add.setBackgroundTintList(ColorStateList.valueOf(accent));
-        add.setImageTintList(ColorStateList.valueOf(text));
         applyPreferencePreview();
         messageTextSize.setProgressTintList(ColorStateList.valueOf(accent));
         messageWidth.setProgressTintList(ColorStateList.valueOf(accent));
@@ -1984,6 +1980,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void applyPanelStyle(View view, int line) {
+        if (view == tabBar || view == screenChat || view == screenCalls
+                || view == screenConversation) return;
         // Полоса записи красная по смыслу, а не по теме: перекрасить её общим
         // стилем панелей значило бы потерять единственный сигнал «идёт запись».
         // Панель — та, у которой фон нарисован фигурой. Строка настроек одета в
@@ -1993,7 +1991,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (view instanceof LinearLayout && view.getBackground() instanceof GradientDrawable
                 && !"valanium_top_bar".equals(view.getTag())
                 && view.getParent() != messagesList && view.getId() != R.id.recording_bar
-                && view.getId() != R.id.nav_chats && view.getId() != R.id.nav_settings
+                && view.getId() != R.id.nav_chats && view.getId() != R.id.nav_calls
                 && view.getId() != R.id.nav_profile) {
             GradientDrawable panel = new GradientDrawable();
             int base = themePanel();
@@ -3693,7 +3691,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                     case CHAT_ROW_NOTICE:
                         return listNotice(item.text);
                     case CHAT_ROW_EMPTY:
-                        return emptyState(R.drawable.ic_chat, getString(R.string.chats_none_title),
+                        return emptyState(R.drawable.ic_messenger_chats, getString(R.string.chats_none_title),
                                 getString(R.string.chats_none_hint));
                     case CHAT_ROW_ACTION:
                         Button action = recycled instanceof Button ? (Button) recycled : new Button(MainActivity.this);
@@ -3721,11 +3719,22 @@ public final class MainActivity extends Activity implements Events.Listener {
                         }
                         return action;
                     default:
-                        return conversationRow(item.peer, recycled);
+                        return conversationRow(item.peer, recycled, false);
                 }
             }
         });
         contactList.setAdapter(chatListAdapter);
+        callListAdapter = new VirtualListAdapter<>(new VirtualListAdapter.Renderer<String>() {
+            @Override public int viewTypeCount() { return 2; }
+            @Override public int viewType(String peer, int position) { return peer.isEmpty() ? 0 : 1; }
+            @Override public View render(String peer, int position, View recycled, ViewGroup parent) {
+                return peer.isEmpty()
+                        ? emptyState(R.drawable.ic_messenger_phone, getString(R.string.tab_calls),
+                                getString(R.string.no_calls_hint))
+                        : conversationRow(peer, recycled, true);
+            }
+        });
+        ((ListView) findViewById(R.id.call_list)).setAdapter(callListAdapter);
 
         requestListAdapter = new VirtualListAdapter<>(new VirtualListAdapter.Renderer<RequestListItem>() {
             @Override public int viewTypeCount() { return 2; }
@@ -3847,41 +3856,44 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     /** Переиспользуемая строка диалога: при прокрутке меняются данные, не дерево View. */
-    private View conversationRow(String peer, View recycled) {
+    private View conversationRow(String peer, View recycled, boolean call) {
         LinearLayout row;
         ChatRowHolder holder;
-        boolean created = false;
         if (recycled instanceof LinearLayout && recycled.getTag() instanceof ChatRowHolder) {
             row = (LinearLayout) recycled;
             holder = (ChatRowHolder) recycled.getTag();
         } else {
-            created = true;
             row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(14), dp(10));
+            row.setPadding(0, dp(9), 0, dp(9));
             row.setLayoutParams(new android.widget.AbsListView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(76)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView avatar = new TextView(this);
             avatar.setGravity(Gravity.CENTER);
             avatar.setTextColor(Color.WHITE);
-            avatar.setTextSize(17);
-            avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+            avatar.setTextSize(19);
+            avatar.setTypeface(getResources().getFont(R.font.inter_medium));
+            avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(58), dp(58)));
 
             LinearLayout copy = new LinearLayout(this);
             copy.setOrientation(LinearLayout.VERTICAL);
-            copy.setPadding(dp(12), 0, 0, 0);
+            copy.setPadding(dp(12), 0, dp(10), 0);
             copy.setLayoutParams(new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             TextView title = new TextView(this);
             title.setTextColor(Color.WHITE);
-            title.setTextSize(16);
+            title.setTextSize(18);
+            title.setTypeface(getResources().getFont(R.font.inter_medium));
+            title.setLetterSpacing(-.018f);
             title.setMaxLines(1);
             title.setEllipsize(TextUtils.TruncateAt.END);
             TextView subtitle = new TextView(this);
             subtitle.setTextColor(mutedText());
-            subtitle.setTextSize(12);
+            subtitle.setTextSize(14);
+            subtitle.setTypeface(getResources().getFont(R.font.inter_regular));
+            subtitle.setCompoundDrawablePadding(dp(4));
             subtitle.setMaxLines(1);
             subtitle.setEllipsize(TextUtils.TruncateAt.END);
             copy.addView(title);
@@ -3892,14 +3904,14 @@ public final class MainActivity extends Activity implements Events.Listener {
             meta.setGravity(Gravity.END);
             TextView time = new TextView(this);
             time.setTextColor(dimText());
-            time.setTextSize(11);
+            time.setTextSize(12);
             time.setGravity(Gravity.END);
             TextView badge = new TextView(this);
             badge.setTextColor(Color.rgb(5, 5, 5));
             badge.setTextSize(11);
             badge.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(24), dp(22));
-            badgeParams.topMargin = dp(7);
+            badgeParams.topMargin = dp(3);
             badgeParams.gravity = Gravity.END;
             badge.setLayoutParams(badgeParams);
             meta.addView(time);
@@ -3918,27 +3930,42 @@ public final class MainActivity extends Activity implements Events.Listener {
         holder.title.setText((selectedItems.contains(peer) && selectingChats ? "✓ " : "")
                 + (pinnedChats().contains(peer) ? "📌 " : "") + nameWithEmblem(peer));
         holder.title.setTextColor(themeText());
-        holder.subtitle.setTextColor(mutedText());
         holder.time.setTextColor(dimText());
-        GradientDrawable rowBackground = chatRowBackground();
-        if (selectingChats && selectedItems.contains(peer)) {
-            rowBackground.setColor(blend(accentColor(), themePanel(), .27f));
+        row.setBackground(selectingChats && selectedItems.contains(peer)
+                ? pill(blend(accentColor(), themeBackground(), .22f), 0) : null);
+        holder.subtitle.setTextColor(dimText());
+        if (call) {
+            holder.time.setVisibility(View.GONE);
+            holder.subtitle.setText(R.string.call_action);
+            holder.badge.setBackground(getDrawable(R.drawable.ic_messenger_phone));
+            holder.badge.getBackground().setTint(themeText());
+            row.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle(displayName(peer)).setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.call_action, (dialog, which) -> callUi.start(peer)).show());
+            installPressFeedback(row);
+            return row;
         }
-        row.setBackground(rowBackground);
         holder.subtitle.setText(previewText(preview));
+        int media = preview == null ? 0 : getString(R.string.preview_image).equals(preview.text)
+                ? R.drawable.ic_messenger_photo : getString(R.string.preview_voice).equals(preview.text)
+                ? R.drawable.ic_messenger_audio : 0;
+        android.graphics.drawable.Drawable icon = media == 0 ? null : getDrawable(media);
+        if (icon != null) {
+            icon.mutate().setTint(dimText());
+            icon.setBounds(0, 0, dp(14), dp(14));
+        }
+        holder.subtitle.setCompoundDrawablesRelative(icon, null, null, null);
         holder.time.setText(previewTime(preview));
         if (preview != null && preview.unread > 0) {
             holder.badge.setVisibility(View.VISIBLE);
             holder.badge.setText(preview.unread > 99 ? "99+" : String.valueOf(preview.unread));
-            GradientDrawable dot = new GradientDrawable();
-            dot.setColor(accentColor());
-            dot.setCornerRadius(dp(99));
-            holder.badge.setBackground(dot);
+            holder.badge.setTextColor(themeText());
+            holder.badge.setBackground(pill("light".equals(themeName()) ? 0xffe6e7ea : 0xff2c2c30, 0));
             ViewGroup.LayoutParams raw = holder.badge.getLayoutParams();
-            raw.width = Math.max(dp(24), dp(12 + holder.badge.getText().length() * 6));
+            raw.width = Math.max(dp(22), dp(12 + holder.badge.getText().length() * 7));
             holder.badge.setLayoutParams(raw);
         } else {
-            holder.badge.setVisibility(View.GONE);
+            holder.badge.setVisibility(View.INVISIBLE);
         }
         row.setOnClickListener(v -> {
             if (selectionMode != null && selectingChats) toggleSelection(peer, true);
@@ -3946,12 +3973,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         });
         row.setOnLongClickListener(v -> { toggleSelection(peer, true); return true; });
         installPressFeedback(row);
-        if (created && motionEnabled()) {
-            row.setAlpha(0f);
-            row.setTranslationY(dp(10));
-            row.post(() -> row.animate().alpha(1f).translationY(0f).setDuration(260)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start());
-        }
         return row;
     }
 
@@ -4062,57 +4083,37 @@ public final class MainActivity extends Activity implements Events.Listener {
      * строки списка, а пользы там от него нет.
      */
     private void updateTabBar(View screen) {
-        boolean root = screen == screenChat || screen == screenSettings || screen == screenProfile;
-        tabBar.setVisibility(root ? View.VISIBLE : View.GONE);
-        if (!root) return;
-
-        // Размывать надо именно тот экран, что под островком.
-        tabBar.setSource(screen);
-        int accent = accentColor();
-        if (!"light".equals(themeName()) && Color.luminance(accent) < .3) {
-            accent = Color.rgb((Color.red(accent) + 255) / 2,
-                    (Color.green(accent) + 255) / 2, (Color.blue(accent) + 255) / 2);
+        int selected = screen == screenChat ? 0 : screen == screenCalls ? 1 : screen == screenProfile ? 2 : -1;
+        if (selected < 0) {
+            tabBar.setVisibility(View.GONE);
+            return;
         }
-        int selectedNavigation = screen == screenChat ? R.id.nav_chats
-                : screen == screenSettings ? R.id.nav_settings : R.id.nav_profile;
-        boolean selectionChanged = selectedNavigation != activeNavigation;
+        if (screen == screenCalls) renderCallContacts();
+        tabBar.setSource(screen);
+        tabBar.select(selected, "light".equals(themeName()));
+        tabBar.setVisibility(View.VISIBLE);
+        int index = 0;
         for (int[] tab : new int[][]{
                 {R.id.nav_chats, R.id.nav_chats_icon, R.id.nav_chats_label},
-                {R.id.nav_settings, R.id.nav_settings_icon, R.id.nav_settings_label},
+                {R.id.nav_calls, R.id.nav_calls_icon, R.id.nav_calls_label},
                 {R.id.nav_profile, R.id.nav_profile_icon, R.id.nav_profile_label},
         }) {
-            boolean active = tab[0] == selectedNavigation;
-            View item = findViewById(tab[0]);
-            item.setBackground(active ? selectionBackground() : null);
-            ImageView icon = findViewById(tab[1]);
-            icon.setImageTintList(
-                    ColorStateList.valueOf(active ? accent : mutedText()));
-            ((TextView) findViewById(tab[2])).setTextColor(
-                    active ? accent : mutedText());
-            if (active && selectionChanged) animateNavigationIcon(icon, tab[0]);
+            boolean active = index++ == selected;
+            findViewById(tab[0]).setSelected(active);
+            int color = active ? themeText() : mutedText();
+            ((ImageView) findViewById(tab[1])).setImageTintList(ColorStateList.valueOf(color));
+            ((TextView) findViewById(tab[2])).setTextColor(color);
         }
-        activeNavigation = selectedNavigation;
     }
 
-    /** Короткий живой жест выбранной иконки — без бесконечных декоративных циклов. */
-    private void animateNavigationIcon(ImageView icon, int navigation) {
-        icon.animate().cancel();
-        icon.setAlpha(1f);
-        icon.setScaleX(1f);
-        icon.setScaleY(1f);
-        icon.setTranslationY(0f);
-        icon.setRotation(0f);
-        if (!motionEnabled()) return;
-        icon.setAlpha(.62f);
-        icon.setScaleX(.72f);
-        icon.setScaleY(.72f);
-        icon.setTranslationY(dp(5));
-        icon.setRotation(navigation == R.id.nav_settings ? -32f
-                : navigation == R.id.nav_chats ? -10f : 8f);
-        icon.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).rotation(0f)
-                .setDuration(360)
-                .setInterpolator(new android.view.animation.OvershootInterpolator(1.8f))
-                .start();
+    private void renderCallContacts() {
+        List<String> peers = new ArrayList<>();
+        for (String peer : conversations.keySet()) {
+            if (peer.matches("[a-f0-9]{64}") && !peer.equals(myDeviceHex)) peers.add(peer);
+        }
+        peers.sort((a, b) -> Long.compare(lastActivity(b), lastActivity(a)));
+        if (peers.isEmpty()) peers.add("");
+        callListAdapter.submit(peers);
     }
 
     /** Уходит вглубь, запоминая, откуда пришли. */
@@ -4141,6 +4142,12 @@ public final class MainActivity extends Activity implements Events.Listener {
         currentScreen = screen;
         if(chatWallpaperLayer!=null)chatWallpaperLayer.setVisibility(screen==screenConversation?View.VISIBLE:View.GONE);
         if (screen == screenConversation) composer.requestFocus();
+        else if (getCurrentFocus() instanceof EditText) {
+            View input = getCurrentFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(input.getWindowToken(), 0);
+            input.clearFocus();
+        }
         updateSystemTopSurface();
         if (tabBar != null) updateTabBar(screen);
         // Следующий переход снова считается движением вглубь, пока не сказано
@@ -4155,12 +4162,12 @@ public final class MainActivity extends Activity implements Events.Listener {
         // На корневых вкладках стрелка не ведёт никуда и только утяжеляет шапку.
         // В профиле, открытом из настроек, она снова появляется.
         View settingsBack = findViewById(R.id.settings_back);
-        if (settingsBack != null) settingsBack.setVisibility(View.INVISIBLE);
+        if (settingsBack != null) settingsBack.setVisibility(history.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         View profileBack = findViewById(R.id.profile_back);
         if (profileBack != null) profileBack.setVisibility(
                 screen == screenProfile && !history.isEmpty() ? View.VISIBLE : View.INVISIBLE);
         for (View candidate : new View[]{screenBoot, screenMigrate, screenEntry, screenRecover,
-                screenChat, screenConversation, screenProfile, screenSettings, screenPrivacy,
+                screenChat, screenCalls, screenConversation, screenProfile, screenSettings, screenPrivacy,
                 screenPrivacySection, screenAppearance, screenConnection, screenProtection, screenSecurity,
                 screenAdmin, screenChatSettings, screenData}) {
             if (candidate == null) continue;
@@ -4302,9 +4309,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void setMyDevice(String device) {
         myDeviceHex = device;
         myDevice.setText(shortHex(device));
-        // Offline the own profile never arrives; still give the header avatar its colour.
+        // Keep the profile placeholder stable offline.
         if (!profiles.containsKey(device)) {
-            applyAvatar(findViewById(R.id.chat_logo), null, "ME", device);
             applyAvatar(profileAvatar, null, "ME", device);
         }
     }
@@ -4380,7 +4386,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
         card.setPadding(dp(22), dp(28), dp(22), dp(26));
-        card.setBackgroundResource(R.drawable.panel_glass);
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.topMargin = dp(12);
@@ -4481,6 +4486,15 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void renderPeers() {
+        if (currentScreen == screenCalls) renderCallContacts();
+        int unread = 0;
+        for (String peer : conversations.keySet()) {
+            ConversationPreview preview = previews.get(peer);
+            if (preview != null) unread += preview.unread;
+        }
+        TextView badge = findViewById(R.id.nav_unread);
+        badge.setText(unread > 99 ? "99+" : Integer.toString(unread));
+        badge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
         List<ChatListItem> rows = new ArrayList<>();
         if (!listFilter.isEmpty() && matchingPeers().isEmpty()) {
             rows.add(ChatListItem.notice(getString(R.string.nothing_found)));
@@ -4515,7 +4529,7 @@ public final class MainActivity extends Activity implements Events.Listener {
 
         currentPeer = peer;
         ConversationPreview preview = previews.get(peer);
-        if (preview != null) preview.unread = 0;
+        if (preview != null && preview.unread > 0) { preview.unread = 0; renderPeers(); }
         updateConversationHeader(peer);
         open(screenConversation);
 
@@ -6808,8 +6822,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         } else {
             profileAvatar.setBackground(avatarPlaceholder(0, myDeviceHex));
         }
-        TextView headerAvatar = findViewById(R.id.chat_logo);
-        applyAvatar(headerAvatar, own, own != null && !own.displayName.isEmpty() ? initials(own.displayName) : "ME", myDeviceHex);
         ((TextView) findViewById(R.id.profile_emblem)).setText(emblemGlyph(myEmblem));
         ((TextView) findViewById(R.id.open_emblem_value))
                 .setText(myEmblem.isEmpty() || "none".equals(myEmblem)
@@ -7115,10 +7127,12 @@ public final class MainActivity extends Activity implements Events.Listener {
     private void showList(int list) {
         contactList.setVisibility(list == LIST_CHATS ? View.VISIBLE : View.GONE);
         requestList.setVisibility(list == LIST_REQUESTS ? View.VISIBLE : View.GONE);
-        markActive(findViewById(R.id.tab_chats), list == LIST_CHATS,
-                R.drawable.chip_active, R.drawable.chip_idle);
-        markActive(findViewById(R.id.tab_requests), list == LIST_REQUESTS,
-                R.drawable.chip_active, R.drawable.chip_idle);
+        for (int id : new int[]{R.id.tab_chats, R.id.tab_requests}) {
+            Button button = findViewById(id);
+            boolean selected = (list == LIST_CHATS) == (id == R.id.tab_chats);
+            button.setSelected(selected);
+            button.setTextColor(selected ? themeText() : dimText());
+        }
     }
 
     private void renderRequests() {
