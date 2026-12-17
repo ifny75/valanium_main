@@ -22,8 +22,13 @@ public final class OnionDefaultsDeviceTest extends InstrumentationTestCase {
             try {
                 Method url = MainActivity.class.getDeclaredMethod("serverUrl");
                 url.setAccessible(true);
-                assertEquals(expected.equals("onion") ? "valanium://onion" : "wss://valanium.com/ws",
-                        url.invoke(activity));
+                String route = expected.equals("onion") ? "valanium://onion" : "wss://valanium.com/ws";
+                assertEquals(route, MainActivity.routeUrl(expected));
+                // Keep the QA installation on its existing local server, if one is configured.
+                String debug = context.getSharedPreferences("appearance", 0).getString("dev_server", "");
+                assertEquals(debug.isEmpty() ? route : debug, url.invoke(activity));
+                RoutingView routes = activity.findViewById(R.id.transport_mode);
+                assertTrue(routes.getChildAt(expected.equals("onion") ? 2 : 1).isSelected());
                 Method permits = MainActivity.class.getDeclaredMethod("permits", String.class, String.class);
                 permits.setAccessible(true);
                 java.lang.reflect.Field privacy = MainActivity.class.getDeclaredField("privacy");

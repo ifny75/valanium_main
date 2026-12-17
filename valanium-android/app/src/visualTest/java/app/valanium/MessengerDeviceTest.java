@@ -47,6 +47,37 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
         getInstrumentation().waitForIdleSync();
     }
 
+    private void verifyTabAnimation(int icon) throws Exception {
+        android.animation.ValueAnimator pulse = (android.animation.ValueAnimator)
+                field(activity.findViewById(icon), "pulse");
+        assertEquals(android.animation.ValueAnimator.areAnimatorsEnabled(), pulse.isStarted());
+    }
+
+    private void previewCall() throws Exception {
+        CallUi preview = new CallUi(activity, new CallUi.Host() {
+            @Override public void send(JSONObject command) { fail("Unexpected signaling"); }
+            @Override public void begin(String id, boolean audio) { fail("Unexpected audio"); }
+            @Override public String name(String peer) { return "Алексей Морозов"; }
+            @Override public void avatar(TextView view, String peer) {
+                ListView list = activity.findViewById(R.id.call_list);
+                try {
+                    view.setBackground(((TextView) field(list.getChildAt(0).getTag(), "avatar")).getBackground());
+                } catch (Exception e) { throw new AssertionError(e); }
+            }
+            @Override public void banner(View view) {}
+        });
+        step(() -> {
+            Field state = CallUi.class.getDeclaredField("state");
+            state.setAccessible(true);
+            state.set(preview, "connecting");
+            Method paint = CallUi.class.getDeclaredMethod("paint");
+            paint.setAccessible(true);
+            paint.invoke(preview);
+        });
+        try { capture("dialer-sheet"); }
+        finally { step(preview::hide); }
+    }
+
     private void capture(String name) throws Exception {
         Thread.sleep(640);
         if (name.startsWith("actions") || name.endsWith("-sheet")) {
@@ -97,6 +128,15 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
         Constructor<?> profile = Class.forName("app.valanium.MainActivity$Profile")
                 .getDeclaredConstructor(String.class, String.class, String.class, String.class);
         profile.setAccessible(true);
+        String ownDevice = (String) field(activity, "myDeviceHex");
+        Object own = profile.newInstance(ownDevice, "OBS-DEMO-2026", "image/jpeg", fixture("5"));
+        Field name = own.getClass().getDeclaredField("displayName");
+        name.setAccessible(true);
+        name.set(own, "Анна Волкова");
+        profiles.put(ownDevice, own);
+        Field code = MainActivity.class.getDeclaredField("ownChatCode");
+        code.setAccessible(true);
+        code.set(activity, "OBS-DEMO-2026");
         long now = System.currentTimeMillis();
         for (int i = 0; i < names.length; i++) {
             String peer = i == 0 ? PEER : String.format("%064x", i + 2);
@@ -200,6 +240,22 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
             step(this::populateChats);
             capture("chats");
             step(() -> {
+                for (int id : new int[]{R.id.contact_list, R.id.request_list, R.id.call_list, R.id.messages_scroll}) {
+                    assertEquals(View.OVER_SCROLL_NEVER, activity.findViewById(id).getOverScrollMode());
+                }
+                ListView chats = activity.findViewById(R.id.contact_list);
+                long start = android.os.SystemClock.uptimeMillis();
+                for (int event : new int[]{android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_CANCEL}) {
+                    android.view.MotionEvent motion = android.view.MotionEvent.obtain(start, start + event * 60L,
+                            event, chats.getWidth() / 2f, event == 0 ? 50 : 240, 0);
+                    chats.dispatchTouchEvent(motion);
+                    motion.recycle();
+                }
+                assertEquals(1f, chats.getScaleX(), 0f);
+                assertEquals(0, chats.getScrollY());
+            });
+            step(() -> {
                 activity.findViewById(R.id.tab_requests).performClick();
                 assertTrue(activity.findViewById(R.id.request_list).isShown());
                 activity.findViewById(R.id.tab_chats).performClick();
@@ -217,28 +273,54 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 search.setText("Мия");
                 assertEquals(1, chats.getCount());
                 activity.findViewById(R.id.nav_calls).performClick();
+                verifyTabAnimation(R.id.nav_calls_icon);
                 assertEquals(11, ((ListView) activity.findViewById(R.id.call_list)).getCount());
             });
             capture("calls");
+            step(() -> {
+                ListView list = activity.findViewById(R.id.call_list);
+                assertTrue(list.getChildAt(0).performClick());
+            });
+            capture("call-sheet");
+            step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
             step(() -> {
                 assertTrue(activity.findViewById(R.id.nav_calls).isSelected());
                 assertTrue(activity.findViewById(R.id.call_list).isShown());
                 ListView list = activity.findViewById(R.id.call_list);
                 assertTrue(list.getPaddingBottom() > activity.findViewById(R.id.tab_bar).getHeight());
             });
-            step(() -> activity.findViewById(R.id.nav_profile).performClick());
+            previewCall();
+            step(() -> {
+                activity.findViewById(R.id.nav_profile).performClick();
+                verifyTabAnimation(R.id.nav_profile_icon);
+            });
             capture("profile");
             step(() -> {
+                assertEquals("Анна Волкова", ((TextView) activity.findViewById(R.id.profile_name)).getText().toString());
+                assertTrue(activity.findViewById(R.id.profile_chat_code).isShown());
+                assertFalse(activity.findViewById(R.id.open_admin).isShown());
+            });
+            step(() -> activity.findViewById(R.id.profile_edit).performClick());
+            capture("edit-sheet");
+            step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
+            step(() -> {
                 activity.findViewById(R.id.nav_chats).performClick();
+                verifyTabAnimation(R.id.nav_chats_icon);
                 activity.findViewById(R.id.open_settings).performClick();
             });
             capture("settings");
+            step(() -> activity.findViewById(R.id.language_settings).performClick());
+            capture("language-sheet");
+            step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
             step(() -> {
                 assertTrue(activity.findViewById(R.id.settings_avatar).isShown());
                 assertEquals(14, call("messageTextSp", new Class<?>[0]));
                 activity.findViewById(R.id.open_privacy).performClick();
             });
             capture("privacy");
+            step(() -> activity.findViewById(R.id.privacy_maximize).performClick());
+            capture("maximum-sheet");
+            step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
             step(() -> {
                 Field rules = MainActivity.class.getDeclaredField("privacy");
                 rules.setAccessible(true);
@@ -272,6 +354,18 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
             step(() -> activity.findViewById(R.id.open_connection).performClick());
             capture("connection");
             step(() -> {
+                RoutingView routes = activity.findViewById(R.id.transport_mode);
+                assertEquals(3, routes.getChildCount());
+                assertTrue(routes.getChildAt(2).isSelected());
+                assertEquals(7, ((android.view.ViewGroup) activity.findViewById(R.id.route_path)).getChildCount());
+                routes.setMode("basic");
+                assertTrue(routes.getChildAt(1).isSelected());
+                assertEquals(5, ((android.view.ViewGroup) activity.findViewById(R.id.route_path)).getChildCount());
+                routes.setMode("auto");
+                assertTrue(routes.getChildAt(0).isSelected());
+                routes.setMode("onion");
+            });
+            step(() -> {
                 View details = activity.findViewById(R.id.network_details);
                 details.performClick();
                 assertTrue(activity.findViewById(R.id.network_info).isShown());
@@ -294,12 +388,24 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 call("setTheme", new Class<?>[]{String.class}, "light");
             });
             capture("light");
+            step(() -> activity.findViewById(R.id.nav_profile).performClick());
+            capture("profile-day");
+            step(() -> activity.findViewById(R.id.nav_chats).performClick());
             step(() -> activity.findViewById(R.id.open_settings).performClick());
             step(() -> ((android.widget.ScrollView) activity.findViewById(R.id.settings_scroll)).fullScroll(View.FOCUS_UP));
             capture("settings-day");
+            step(() -> activity.findViewById(R.id.open_connection).performClick());
+            capture("connection-day");
+            step(() -> activity.findViewById(R.id.connection_back).performClick());
+            step(() -> activity.findViewById(R.id.open_privacy).performClick());
+            capture("privacy-day");
+            step(() -> activity.findViewById(R.id.privacy_back).performClick());
             step(() -> activity.findViewById(R.id.settings_back).performClick());
             step(this::populateThread);
             capture("hidden");
+            step(() -> call("showPeerCard", new Class<?>[]{String.class}, PEER));
+            capture("peer-sheet");
+            step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
             step(() -> {
                 View hidden = activity.findViewById(R.id.messages_scroll).findViewWithTag("qa-2");
                 assertTrue(hidden.getWidth() > 150 * hidden.getResources().getDisplayMetrics().density);
@@ -447,6 +553,27 @@ public final class MessengerDeviceTest extends InstrumentationTestCase {
                 call("onCallHistory", new Class<?>[]{JSONObject.class}, log);
                 assertEquals(6, thread.getCount());
             });
+            android.app.Instrumentation.ActivityMonitor monitor = getInstrumentation().addMonitor(
+                    MainActivity.class.getName(), null, false);
+            try {
+                step(() -> {
+                    call("chooseLanguage", new Class<?>[0]);
+                    ActionSheet panel = (ActionSheet) field(activity, "sheet");
+                    java.util.ArrayList<View> choices = new java.util.ArrayList<>();
+                    panel.getWindow().getDecorView().findViewsWithText(choices, "English", View.FIND_VIEWS_WITH_TEXT);
+                    assertEquals(1, choices.size());
+                    assertTrue(((View) choices.get(0).getParent()).performClick());
+                });
+                MainActivity updated = (MainActivity) monitor.waitForActivityWithTimeout(5000);
+                assertNotNull("Language change recreates the screen", updated);
+                activity = updated;
+                assertEquals("Settings", activity.getString(R.string.settings));
+                step(() -> call("chooseLanguage", new Class<?>[0]));
+                capture("english-sheet");
+                step(() -> ((ActionSheet) field(activity, "sheet")).dismiss());
+            } finally {
+                getInstrumentation().removeMonitor(monitor);
+            }
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }
