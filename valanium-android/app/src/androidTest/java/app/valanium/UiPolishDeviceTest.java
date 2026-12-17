@@ -22,6 +22,19 @@ import org.json.JSONObject;
 public final class UiPolishDeviceTest extends InstrumentationTestCase {
     private Object field(Object object,String name)throws Exception{Field f=object.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(object);}
     private Object call(Object object,String name,Class<?>[] types,Object... values)throws Exception{Method m=object.getClass().getDeclaredMethod(name,types);m.setAccessible(true);return m.invoke(object,values);}
+    /** Model the foreground state only for the synchronous synthetic event. */
+    private void emitPeerEvent(Activity activity, JSONObject event) throws Exception {
+        Field foreground = MainActivity.class.getDeclaredField("foregroundAuthorized");
+        foreground.setAccessible(true);
+        boolean previous = foreground.getBoolean(activity);
+        try {
+            foreground.setBoolean(activity, true);
+            ((MainActivity) activity).onEvent(event);
+        } finally {
+            foreground.setBoolean(activity, previous);
+        }
+    }
+
     private Activity start() {
         Context context=getInstrumentation().getTargetContext();assertEquals("app.valanium.qa",context.getPackageName());
         context.getSharedPreferences("appearance",0).edit().putString("language","ru").putBoolean("screen_privacy",false).commit();
@@ -43,12 +56,12 @@ public final class UiPolishDeviceTest extends InstrumentationTestCase {
                 call(activity,"setTheme",new Class<?>[]{String.class},"dark");
                 Field peer=MainActivity.class.getDeclaredField("currentPeer");peer.setAccessible(true);peer.set(activity,"2".repeat(64));
                 call(activity,"show",new Class<?>[]{View.class},activity.findViewById(R.id.screen_conversation));
-                ((MainActivity)activity).onEvent(new JSONObject().put("type","peer_typing").put("peer_device","2".repeat(64)).put("active",true));
+                emitPeerEvent(activity, new JSONObject().put("type","peer_typing").put("peer_device","2".repeat(64)).put("active",true));
                 assertEquals(View.VISIBLE,activity.findViewById(R.id.peer_typing_dots).getVisibility());
                 ((Map<String,Long>)field(activity,"peerTypingUntil")).put("2".repeat(64),0L);
                 call(activity,"refreshPeerActivity",new Class<?>[]{});
                 assertEquals(View.GONE,activity.findViewById(R.id.peer_typing_dots).getVisibility());
-                ((MainActivity)activity).onEvent(new JSONObject().put("type","peer_online").put("peer_device","2".repeat(64)));
+                emitPeerEvent(activity, new JSONObject().put("type","peer_online").put("peer_device","2".repeat(64)));
                 assertTrue(((TextView)activity.findViewById(R.id.peer_state)).getText().toString().contains("В сети недавно"));
             }catch(Exception e){throw new AssertionError(e);}
         });
@@ -68,6 +81,7 @@ public final class UiPolishDeviceTest extends InstrumentationTestCase {
                 call(view,"zoomTo",new Class<?>[]{float.class,float.class,float.class},3f,view.getWidth()/2f,view.getHeight()/2f);
                 RectF crop=(RectF)field(editor,"crop");
                 assertEquals(original.width()/3,crop.width(),2f);assertEquals(crop.width(),crop.height(),1f);
+                float originalLeft = crop.left;
                 RectF screen=new RectF((RectF)call(view,"cropOnScreen",new Class<?>[]{}));
                 long now=android.os.SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,screen.centerX(),screen.centerY(),0);
@@ -76,6 +90,7 @@ public final class UiPolishDeviceTest extends InstrumentationTestCase {
                 view.dispatchTouchEvent(move);move.recycle();
                 MotionEvent up=MotionEvent.obtain(now,now+50,MotionEvent.ACTION_UP,screen.centerX()+30,screen.centerY(),0);
                 view.dispatchTouchEvent(up);up.recycle();
+                assertTrue("Pan changes exported pixels", ((RectF)field(editor,"crop")).left < originalLeft);
                 RectF after=(RectF)call(view,"cropOnScreen",new Class<?>[]{});
                 assertEquals("Dragging a zoomed photo keeps the crop frame fixed",screen.left,after.left,1f);
                 for(float[] step:new float[][]{{4,0,0},{2,view.getWidth(),view.getHeight()},

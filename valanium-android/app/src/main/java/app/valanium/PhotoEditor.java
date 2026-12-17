@@ -474,7 +474,7 @@ final class PhotoEditor {
         private String handle;
         private float startX;
         private float startY;
-        private RectF startCrop;
+        private RectF startCrop, startFrame;
         private float zoom=1f, panX, panY, startPanX, startPanY;
         private boolean transformed;
         private final ScaleGestureDetector scaler;
@@ -513,22 +513,30 @@ final class PhotoEditor {
         void resetViewport() { zoom=1f;panX=panY=0; if(zoomBar!=null)zoomBar.setProgress(0); }
         void zoomTo(float wanted,float focusX,float focusY) {
             if(getWidth()==0||getHeight()==0)return;
+            RectF frame = cropOnScreen();
             float before=scale();
             float anchorX=(focusX-offsetX())/before,anchorY=(focusY-offsetY())/before;
             zoom=Math.max(1f,Math.min(5f,wanted));
             float after=scale();
             panX=focusX-anchorX*after-(getWidth()-work.getWidth()*after)/2;
             panY=focusY-anchorY*after-(getHeight()-work.getHeight()*after)/2;
-            constrainPan();
+            fitCropToFrame(frame);
             if(zoomBar!=null){zoomBar.setProgress(Math.round((zoom-1)*100));zoomBar.setContentDescription(I18n.t("Масштаб")+" "+String.format(java.util.Locale.getDefault(),"%.1f×",zoom));}
             if(zoomLabel!=null)zoomLabel.setText(I18n.t("Масштаб")+" "+String.format(java.util.Locale.getDefault(),"%.1f×",zoom));
             invalidate();removeCallbacks(estimate);postDelayed(estimate,150);
         }
 
-        private void constrainPan() {
-            float maxX = Math.max(0, (work.getWidth()*scale()-getWidth())/2);
-            float maxY = Math.max(0, (work.getHeight()*scale()-getHeight())/2);
-            panX=clamp(panX,-maxX,maxX); panY=clamp(panY,-maxY,maxY);
+        // Keep the frame still. Invert the viewport transform so export uses
+        // exactly the pixels under it, including when a pinch hits an edge.
+        private void fitCropToFrame(RectF frame) {
+            float s = scale();
+            float w = Math.min(work.getWidth(), frame.width() / s);
+            float h = Math.min(work.getHeight(), frame.height() / s);
+            float left = clamp((frame.left - offsetX()) / s, 0, work.getWidth() - w);
+            float top = clamp((frame.top - offsetY()) / s, 0, work.getHeight() - h);
+            crop.set(left, top, left + w, top + h);
+            panX = frame.left - left * s - (getWidth() - work.getWidth() * s) / 2;
+            panY = frame.top - top * s - (getHeight() - work.getHeight() * s) / 2;
         }
 
         private Stroke activeStroke;
@@ -607,6 +615,7 @@ final class PhotoEditor {
                     startX = event.getX();
                     startY = event.getY();
                     startCrop = new RectF(crop);
+                    startFrame = box;
                     startPanX=panX;startPanY=panY;
                     getParent().requestDisallowInterceptTouchEvent(true);
                     return true;
@@ -614,8 +623,13 @@ final class PhotoEditor {
                 case MotionEvent.ACTION_MOVE: {
                     float dx = (event.getX() - startX) / s;
                     float dy = (event.getY() - startY) / s;
-                    if(handle==null&&zoom>1.01f){panX=startPanX+dx*s;panY=startPanY+dy*s;constrainPan();}
-                    else crop = handle == null ? moved(dx, dy) : resized(dx, dy);
+                    if (handle == null && zoom > 1f) {
+                        panX = startPanX + dx * s;
+                        panY = startPanY + dy * s;
+                        fitCropToFrame(startFrame);
+                    } else {
+                        crop = handle == null ? moved(dx, dy) : resized(dx, dy);
+                    }
                     invalidate();
                     return true;
                 }
@@ -644,6 +658,13 @@ final class PhotoEditor {
             boolean west=handle.contains("w"),north=handle.contains("n");
             float anchorX=west?startCrop.right:startCrop.left,anchorY=north?startCrop.bottom:startCrop.top;
             float maxWidth=west?anchorX:work.getWidth()-anchorX,maxHeight=north?anchorY:work.getHeight()-anchorY;
+            // Even at maximum zoom the handles must remain reachable, and
+            // zooming back to 1x must leave enough pixels to fill the frame.
+            float s = scale();
+            maxWidth = Math.min(maxWidth, Math.min(work.getWidth() / zoom,
+                    west ? anchorX + offsetX() / s : (getWidth() - offsetX()) / s - anchorX));
+            maxHeight = Math.min(maxHeight, Math.min(work.getHeight() / zoom,
+                    north ? anchorY + offsetY() / s : (getHeight() - offsetY()) / s - anchorY));
             float minimum=Math.min(MIN_CROP,Math.min(work.getWidth(),work.getHeight()));
             float width=clamp(startCrop.width()+(west?-dx:dx),Math.min(minimum,maxWidth),maxWidth);
             float height=clamp(startCrop.height()+(north?-dy:dy),Math.min(minimum,maxHeight),maxHeight);
