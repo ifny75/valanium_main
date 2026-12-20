@@ -7,6 +7,12 @@ use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 const PORT: u16 = 49174;
 const MAGIC_CODE: &str = "valanium-pair-code-v1";
+// Keep receive invitations separate from existing account offers, including
+// discovery, port and SPAKE2 identities. Older clients only see offers.
+const RECEIVE: &str = "valanium-pair-receive-v1";
+fn channel(receiving: bool) -> (&'static str, u16) {
+    if receiving { (RECEIVE, PORT + 1) } else { (MAGIC_CODE, PORT) }
+}
 const ATTEMPTS: usize = 5;
 type Connected = (TcpStream, snow::TransportState, String);
 
@@ -36,13 +42,15 @@ pub(super) fn parse(text: &str) -> Option<Zeroizing<String>> {
 
 pub(super) struct Offer {
     pub code: Zeroizing<String>,
+    magic: &'static str,
     socket: UdpSocket,
     listener: TcpListener,
 }
 
 impl Offer {
-    pub fn bind() -> Option<Self> {
-        let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT)).ok()?;
+    pub fn bind(receiving: bool) -> Option<Self> {
+        let (magic, port) = channel(receiving);
+        let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).ok()?;
         socket.set_nonblocking(true).ok()?;
         let listener = std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
         listener.set_nonblocking(true).ok()?;
@@ -62,6 +70,7 @@ impl Offer {
         }
         Some(Self {
             code,
+            magic,
             socket: UdpSocket::from_std(socket).ok()?,
             listener: TcpListener::from_std(listener).ok()?,
         })
@@ -75,7 +84,7 @@ impl Offer {
             let Ok(mut query) = serde_json::from_slice::<Beacon>(&buf[..n]) else {
                 continue;
             };
-            if query.magic != MAGIC_CODE
+            if query.magic != self.magic
                 || query.nonce.len() != 32
                 || !query.session.is_empty()
                 || !matches!(peer.ip(), std::net::IpAddr::V4(ip) if local_peer(ip))
@@ -98,7 +107,7 @@ impl Offer {
                 continue;
             }
             if let Ok(Ok(link)) =
-                timeout(IO_TIMEOUT, negotiate(stream, id, &self.code, false)).await
+                timeout(IO_TIMEOUT, negotiate(stream, id, &self.code, false, self.magic)).await
             {
                 return Ok(link);
             }
@@ -119,11 +128,12 @@ async fn negotiate(
     id: &str,
     code: &str,
     joining: bool,
+    magic: &str,
 ) -> Result<Connected> {
     let _ = stream.set_nodelay(true);
     let password = Password::new(code.as_bytes());
-    let a = Identity::new(b"valanium-pair-code-v1:join");
-    let b = Identity::new(format!("valanium-pair-code-v1:offer:{id}").as_bytes());
+    let a = Identity::new(format!("{magic}:join").as_bytes());
+    let b = Identity::new(format!("{magic}:offer:{id}").as_bytes());
     let (state, hello) = if joining {
         Spake2::<Ed25519Group>::start_a(&password, &a, &b)
     } else {
@@ -136,14 +146,15 @@ async fn negotiate(
     Ok((stream, noise, check))
 }
 
-pub(super) async fn join(code: Zeroizing<String>) -> Result<Connected> {
+pub(super) async fn join(code: Zeroizing<String>, sending: bool) -> Result<Connected> {
+    let (magic, port) = channel(sending);
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
         .await
         .map_err(io_error)?;
     socket.set_broadcast(true).map_err(io_error)?;
     let nonce = hex::encode(crate::crypto::random_bytes(16));
     let bytes = serde_json::to_vec(&Beacon {
-        magic: MAGIC_CODE.into(),
+        magic: magic.into(),
         nonce: nonce.clone(),
         session: String::new(),
         port: 0,
@@ -156,7 +167,7 @@ pub(super) async fn join(code: Zeroizing<String>) -> Result<Connected> {
     destinations.push(Ipv4Addr::LOCALHOST);
     for _ in 0..3 {
         for ip in &destinations {
-            let _ = socket.send_to(&bytes, (*ip, PORT)).await;
+            let _ = socket.send_to(&bytes, (*ip, port)).await;
         }
         let end = Instant::now() + Duration::from_secs(1);
         while let Ok(Ok((n, peer))) = tokio::time::timeout_at(end, socket.recv_from(&mut buf)).await
@@ -167,7 +178,7 @@ pub(super) async fn join(code: Zeroizing<String>) -> Result<Connected> {
             let std::net::IpAddr::V4(ip) = peer.ip() else {
                 continue;
             };
-            if beacon.magic != MAGIC_CODE
+            if beacon.magic != magic
                 || beacon.nonce != nonce
                 || beacon.port == 0
                 || beacon.session.len() != 32
@@ -184,7 +195,7 @@ pub(super) async fn join(code: Zeroizing<String>) -> Result<Connected> {
                 let stream = TcpStream::connect((ip, beacon.port))
                     .await
                     .map_err(io_error)?;
-                negotiate(stream, &beacon.session, &code, true).await
+                negotiate(stream, &beacon.session, &code, true, magic).await
             };
             if let Ok(Ok(link)) = timeout(Duration::from_secs(3), attempt).await {
                 return Ok(link);

@@ -35,6 +35,8 @@ pub enum Command {
     PairingOffer,
     PairingDiscover { enabled: bool },
     PairingConnect { qr: String },
+    /// The account holder enters a code displayed by an empty device.
+    PairingSendByCode { code: String },
     PairingConfirm { session: String, #[serde(default)] unlock: String },
     PairingCancel,
     #[serde(skip)]

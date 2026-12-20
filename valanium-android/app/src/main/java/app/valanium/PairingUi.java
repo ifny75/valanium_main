@@ -18,7 +18,7 @@ import org.json.JSONObject;
 /** Foreground-only linking UI. Account secrets never appear in a QR or a label. */
 final class PairingUi {
     static final int SCAN = 4783;
-    interface Host { void send(String command); String unlock() throws Exception; boolean ready(); }
+    interface Host { void send(String command); boolean ready(); }
     private final Activity activity;
     private final Host host;
     private final android.content.SharedPreferences prefs;
@@ -30,6 +30,9 @@ final class PairingUi {
     private Button retry;
     private ImageView image;
     private Button confirm;
+    private EditText password;
+    private boolean waitingForQr;
+    private String selected = "";
 
     PairingUi(Activity activity, Host host) {
         this.activity = activity; this.host = host;
@@ -47,8 +50,8 @@ final class PairingUi {
         if (!pendingQr.isEmpty() && host.ready()) {
             String value = pendingQr;
             pendingQr = "";
-            showDialog(true);
-            connect(value);
+            showDialog();
+            chooseDirection(value);
         } else if (identity && !running && prefs.getBoolean("pairing_discovery", true)) {
             running = true;
             command("pairing_discover", "enabled", true);
@@ -84,7 +87,7 @@ final class PairingUi {
         }); controls.addView(automatic);
         return controls;
     }
-    void open() { showDialog(false); }
+    void open() { showDialog(); }
 
     private Button action(String title) {
         Button button = new Button(activity, null, 0, R.style.Valanium_Button_Dark);
@@ -99,20 +102,100 @@ final class PairingUi {
         return button;
     }
 
-    private void connect(String value) {
-        options.setVisibility(android.view.View.GONE);
-        status.setText(I18n.t("Ищем устройство в этой сети…"));
-        command("pairing_connect", "qr", value);
+    private void chooseDirection(String value) {
+        clearInvitation();
+        options.removeAllViews();
+        options.setVisibility(android.view.View.VISIBLE);
+        image.setVisibility(android.view.View.GONE);
+        codeLabel.setVisibility(android.view.View.GONE);
+        PairingDirection direction = PairingDirection.resolve(identity, value);
+        if (direction == null) {
+            fail();
+            status.setText(I18n.t(identity
+                    ? "На обоих устройствах есть аккаунт. Для переноса откройте вход на устройстве без аккаунта."
+                    : "Сначала войдите на одном из устройств. Сейчас оба ждут аккаунт."));
+            return;
+        }
+        selected = value;
+        status.setText(I18n.t("Куда перенести аккаунт и чаты? На исходном устройстве всё останется."));
+        for (PairingDirection choice : PairingDirection.values()) {
+            Button button = action(choice == PairingDirection.FROM_PC ? "С компьютера на телефон" : "С телефона на компьютер");
+            boolean allowed = choice == direction;
+            button.setEnabled(allowed);
+            button.setAlpha(allowed ? 1f : .45f);
+            button.setOnClickListener(v -> {
+                if (selected.isEmpty() || choice != PairingDirection.resolve(identity, selected)) return;
+                String invitation = selected;
+                selected = "";
+                options.removeAllViews();
+                options.setVisibility(android.view.View.GONE);
+                status.setText(I18n.t("Ищем устройство в этой сети…"));
+                if (choice == PairingDirection.TO_PC && PairingDirection.shortCode(invitation)) {
+                    command("pairing_send_by_code", "code", invitation);
+                } else command("pairing_connect", "qr", invitation);
+            });
+            options.addView(button);
+        }
+        TextView hint = new TextView(activity);
+        hint.setPadding(0, 24, 0, 0);
+        hint.setText(I18n.t(identity ? "Аккаунт открыт на телефоне. Компьютер готов к входу."
+                : "Аккаунт открыт на компьютере. Телефон готов к входу."));
+        options.addView(hint);
+        ThemeSurfaces.apply(options, prefs.getInt("accent_color",0xff9770ff), "light".equals(prefs.getString("theme","dark")));
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            options.setAlpha(0f);
+            options.animate().alpha(1f).setDuration(180).start();
+        }
     }
 
-    private void showDialog(boolean scanned) {
+    private void confirmTransfer() {
+        String id = session;
+        if (id.isEmpty() || !host.ready()) return;
+        confirm.setEnabled(false);
+        if (!identity) { sendConfirmation(id, null); return; }
+        String entered = password.getText().toString();
+        password.setText("");
+        LocalSecretStore secrets = new LocalSecretStore(activity);
+        new Thread(() -> {
+            try {
+                String secret = secrets.appPassword() ? secrets.loadWithPassword(entered) : secrets.load();
+                byte[] bytes = secret.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                StringBuilder hex = new StringBuilder();
+                for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+                java.util.Arrays.fill(bytes, (byte)0);
+                activity.runOnUiThread(() -> sendConfirmation(id, hex.toString()));
+            } catch (Exception error) {
+                activity.runOnUiThread(() -> {
+                    if (dialog == null || !id.equals(session) || !host.ready()) return;
+                    confirm.setEnabled(true);
+                    status.setText(I18n.t(error instanceof LocalSecretStore.WrongPassword
+                            ? "Неверный пароль" : "Разблокируйте приложение и повторите сопряжение."));
+                });
+            }
+        }, "pairing-unlock").start();
+    }
+
+    private void sendConfirmation(String id, String unlock) {
+        if (dialog == null || !host.ready() || !id.equals(session)) return;
+        try {
+            JSONObject request = new JSONObject().put("type", "pairing_confirm").put("session", id);
+            if (unlock != null) request.put("unlock", unlock);
+            host.send(request.toString());
+            password.setVisibility(android.view.View.GONE);
+            status.setText(I18n.t("Ожидаем подтверждение второго устройства…"));
+        } catch (Exception error) { fail(); }
+    }
+
+    private void showDialog() {
         if (dialog != null) return;
         running = true;
         LinearLayout root = new LinearLayout(activity); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * activity.getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
         status = new TextView(activity);
-        status.setText(I18n.t(identity ? "Готовим QR…" : "В одной сети Wi-Fi откройте «Подключить устройство» в профиле на другом устройстве."));
+        status.setText(I18n.t(identity
+                ? "На компьютере откройте «Войти по QR или коду». Подключите оба устройства к одной сети."
+                : "На компьютере откройте профиль и выберите «Подключить устройство». Оба устройства должны быть в одной сети."));
         status.setPadding(0, 0, 0, pad/2);
         root.addView(status);
         image = new ImageView(activity);
@@ -129,54 +212,51 @@ final class PairingUi {
         root.addView(codeLabel);
         confirm = action("Код совпадает — подключить");
         confirm.setVisibility(android.view.View.GONE);
-        confirm.setOnClickListener(v -> {
-            try {
-                JSONObject command = new JSONObject().put("type", "pairing_confirm").put("session", session);
-                if (identity) {
-                    String secret = host.unlock();
-                    byte[] bytes = secret.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    StringBuilder hex = new StringBuilder(); for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
-                    java.util.Arrays.fill(bytes, (byte)0); command.put("unlock", hex.toString());
-                }
-                host.send(command.toString()); confirm.setEnabled(false);
-                status.setText(I18n.t("Ожидаем подтверждение второго устройства…"));
-            } catch (Exception error) { status.setText(I18n.t("Разблокируйте приложение и повторите сопряжение.")); }
-        }); root.addView(confirm);
+        password = new EditText(activity);
+        password.setHint(I18n.t("Пароль приложения"));
+        password.setSingleLine(true);
+        password.setSaveEnabled(false);
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setVisibility(android.view.View.GONE);
+        root.addView(password);
+        confirm.setOnClickListener(v -> confirmTransfer());
+        root.addView(confirm);
         options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         root.addView(options);
-        Button scan = action(identity ? "Сканировать QR старой версии" : "Сканировать QR камерой");
+        Button scan = action("Сканировать QR с компьютера");
         scan.setOnClickListener(v -> activity.startActivityForResult(new Intent(activity, PairingScannerActivity.class), SCAN));
         options.addView(scan);
-        if (!identity) {
-            EditText input = new EditText(activity);
-            input.setHint("RRXT-5351");
-            input.setContentDescription(I18n.t("Код подключения"));
-            input.setSingleLine(true);
-            input.setGravity(android.view.Gravity.CENTER);
-            input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                    | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            input.setTypeface(android.graphics.Typeface.MONOSPACE);
-            input.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(2048) });
-            options.addView(input);
-            Button enter = action("Подключить по коду");
-            enter.setOnClickListener(v -> {
-                String value = input.getText().toString().trim();
-                if (!value.matches("[a-zA-Z]{4}-?[0-9]{4}") && !value.startsWith("valanium-pair:v2-offer:")) {
-                    input.setError(I18n.t("Введите 4 буквы и 4 цифры"));
-                    return;
-                }
-                input.setText("");
-                connect(value);
-            });
-            options.addView(enter);
-            Button legacy = action("Показать QR для старой версии");
-            legacy.setOnClickListener(v -> {
-                options.setVisibility(android.view.View.GONE);
-                send("pairing_listen");
-            });
-            options.addView(legacy);
-        }
+        EditText input = new EditText(activity);
+        input.setHint("RRXT-5351");
+        input.setSaveEnabled(false);
+        input.setContentDescription(I18n.t("Код подключения"));
+        input.setSingleLine(true);
+        input.setGravity(android.view.Gravity.CENTER);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        input.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(2048) });
+        options.addView(input);
+        Button enter = action("Подключить по коду");
+        enter.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (!PairingDirection.isInvitation(value)) {
+                input.setError(I18n.t("Введите 4 буквы и 4 цифры"));
+                return;
+            }
+            input.setText("");
+            chooseDirection(value);
+        });
+        options.addView(enter);
+        Button show = action("Показать QR и код на телефоне");
+        show.setOnClickListener(v -> {
+            options.setVisibility(android.view.View.GONE);
+            waitingForQr = true;
+            status.setText(I18n.t("Готовим QR…"));
+            send(identity ? "pairing_offer" : "pairing_listen");
+        });
+        options.addView(show);
         retry = action("Повторить");
         retry.setVisibility(android.view.View.GONE);
         retry.setOnClickListener(v -> {
@@ -197,10 +277,15 @@ final class PairingUi {
         });
         dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
-        if (identity && !scanned) send("pairing_offer");
+
     }
     private void clearInvitation() {
-        qr = "";
+        qr = selected = "";
+        waitingForQr = false;
+        if (password != null) {
+            password.setText("");
+            password.setVisibility(android.view.View.GONE);
+        }
         if (image != null) image.setImageDrawable(null);
         if (codeLabel != null) codeLabel.setText("");
     }
@@ -217,7 +302,7 @@ final class PairingUi {
                     ? codeLabel.getVisibility() == android.view.View.VISIBLE
                         ? "На новом устройстве в той же сети Wi-Fi отсканируйте QR или введите код. Срок действия — 3 минуты."
                         : "Отсканируйте этот QR камерой на новом устройстве. QR действует 3 минуты."
-                    : "Отсканируйте этот QR на устройстве с аккаунтом. QR действует 3 минуты."));
+                    : "На компьютере выберите «Ввести код с телефона». Код действует 3 минуты."));
         } catch (Exception error) { fail(); }
     }
     void event(JSONObject event) {
@@ -231,7 +316,8 @@ final class PairingUi {
         }
         String state = event.optString("state"), id = event.optString("session");
         if (dialog == null || id.isEmpty()) return;
-        if ("listening".equals(state)) {
+        if ("listening".equals(state) && waitingForQr) {
+            waitingForQr = false;
             session = id;
             qr = event.optString("qr");
             String code = event.optString("code");
@@ -251,6 +337,7 @@ final class PairingUi {
             if (image != null) image.setVisibility(android.view.View.GONE);
         } else if ("verify".equals(state)) {
             qr = "";
+            if (identity && new LocalSecretStore(activity).appPassword()) password.setVisibility(android.view.View.VISIBLE);
             image.setImageDrawable(null);
             options.setVisibility(android.view.View.GONE);
             status.setText(I18n.t("Сверьте код на обоих экранах. Подтвердите только при полном совпадении."));
@@ -280,6 +367,6 @@ final class PairingUi {
         retry.setVisibility(android.view.View.VISIBLE);
         if (image != null) image.setVisibility(android.view.View.GONE);
         if (confirm != null) confirm.setVisibility(android.view.View.GONE);
-        if (status != null) status.setText(I18n.t("Проверьте код и Wi-Fi на обоих устройствах. Если сеть блокирует поиск, используйте QR."));
+        if (status != null) status.setText(I18n.t("Проверьте Wi-Fi и откройте новый QR. Если ПК не принимает соединение, покажите код на телефоне и введите его на ПК."));
     }
 }

@@ -573,7 +573,6 @@ public final class MainActivity extends Activity implements Events.Listener {
         });
         pairingUi = new PairingUi(this, new PairingUi.Host() {
             public void send(String command) { submit(command); }
-            public String unlock() throws Exception { return new LocalSecretStore(MainActivity.this).load(); }
             public boolean ready() { return foregroundAuthorized; }
         });
         android.view.View dataClear = findViewById(R.id.data_clear_chats);

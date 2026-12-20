@@ -372,5 +372,18 @@
   "Профиль": "Profile",
   "● В сети": "● Online",
   "Прочитано": "Read",
-  "Доставлено": "Delivered"
+  "Доставлено": "Delivered",
+  "На обоих устройствах есть аккаунт. Для переноса откройте вход на устройстве без аккаунта.": "Both devices are signed in. To transfer, open the sign-in screen on a device without an account.",
+  "Сначала войдите на одном из устройств. Сейчас оба ждут аккаунт.": "Sign in on one device first. Neither device has an account yet.",
+  "Куда перенести аккаунт и чаты? На исходном устройстве всё останется.": "Where should we copy your account and chats? The original device keeps its data.",
+  "С компьютера на телефон": "Computer to phone",
+  "С телефона на компьютер": "Phone to computer",
+  "Аккаунт открыт на телефоне. Компьютер готов к входу.": "Your phone is signed in. Your computer is ready to sign in.",
+  "Аккаунт открыт на компьютере. Телефон готов к входу.": "Your computer is signed in. Your phone is ready to sign in.",
+  "На компьютере откройте «Войти по QR или коду». Подключите оба устройства к одной сети.": "Select “Sign in with QR or code” on your computer. Connect both devices to the same network.",
+  "На компьютере откройте профиль и выберите «Подключить устройство». Оба устройства должны быть в одной сети.": "Open your profile on the computer and select “Link a device”. Both devices must be on the same network.",
+  "Сканировать QR с компьютера": "Scan QR on computer",
+  "Показать QR и код на телефоне": "Show QR and code on phone",
+  "На компьютере выберите «Ввести код с телефона». Код действует 3 минуты.": "Select “Enter code from phone” on your computer. The code is valid for 3 minutes.",
+  "Проверьте Wi-Fi и откройте новый QR. Если ПК не принимает соединение, покажите код на телефоне и введите его на ПК.": "Check Wi-Fi and open a new QR. If your PC blocks connections, show a code on your phone and enter it on your PC."
 }
