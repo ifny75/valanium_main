@@ -215,6 +215,56 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'pending');
  await page.keyboard.press('Escape');
  await page.locator('#appearance-close').click();
+ // Read receipts require a visible conversation. Delivery and read use distinct captions.
+ await page.evaluate(()=>{
+  const t=testUI, peer='a'.repeat(64);
+  const privacy=Object.fromEntries("direct_messages media voice files calls link_previews presence last_seen read_receipts typing voice_recording_hint discoverable profile_avatar profile_name profile_username".split(" ").map(k=>[k,{scope:'everyone',allow:[],deny:[]}]));
+  t.handlers.privacy({privacy});
+  t.handlers.authenticated({queued:0});
+  t.selectConversation(peer);
+  const list=document.getElementById('messages');
+  list.replaceChildren();
+  for (const [id,outgoing] of [['delivery-test',true],['visible-test',false]]) {
+   const body=t.encodeContent({type:'text',id,text:'Test'});
+   list.append(t.buildMessage({outgoing,body,delivery:'accepted',created_at:Date.now()},peer,'call-contact').node);
+  }
+  document.getElementById('appearance-open').click();
+ });
+ await page.waitForTimeout(330);
+ assert.ok(!await page.evaluate(()=>window.sent.some(x=>x.type==='send'&&x.body.includes('visible-test'))));
+ await page.locator('#settings-search').fill('печатает');
+ await page.locator('#settings-search').press('Enter');
+ assert.ok(await page.locator('[data-rule=typing]').isVisible());
+ await page.locator('#settings-nav button[data-section=profile]').click();
+ await page.locator('[data-section=profile] [data-jump=activity]').click();
+ assert.ok(await page.locator('[data-rule=read_receipts]').isVisible());
+ await page.setViewportSize({width:860,height:560});
+ for(const name of ['security','profile','privacy','appearance','messages','data','transport']){
+  await page.locator('#settings-nav button[data-section='+name+']').click();
+  assert.ok(await page.evaluate(()=>['settings-page','settings-content'].every(id=>{
+   const el=document.getElementById(id);return el.scrollWidth<=el.clientWidth+1;
+  })),name);
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ await page.locator('#appearance-close').click();
+ await page.waitForFunction(()=>window.sent.some(x=>x.type==='send'&&x.body.includes('visible-test')),null,{timeout:3500});
+ const status=page.locator('[data-message-id="delivery-test"] .delivery');
+ assert.equal(await status.innerText(),'✓');
+ await page.evaluate(()=>testUI.handlers.delivery({conversation:'call-contact',id:'delivery-test',state:'delivered'}));
+ assert.match(await status.innerText(),/доставлено/);
+ await page.evaluate(()=>testUI.handlers.delivery({conversation:'call-contact',id:'delivery-test',state:'read'}));
+ assert.match(await status.innerText(),/прочитано/);
+ assert.ok(await page.evaluate(()=>window.sent.some(e=>e.type==='announce_presence')));
+ await page.evaluate(()=>testUI.handlers.peer_online({peer_device:'a'.repeat(64)}));
+ assert.match(await page.locator('#peer-state').innerText(),/В сети/);
+ await page.evaluate(()=>testUI.handlers.peer_typing({peer_device:'a'.repeat(64),active:true}));
+ assert.match(await page.locator('#peer-state').innerText(),/печатает/);
+ assert.ok(await page.locator('#conversations .typing').isVisible());
+ await page.evaluate(()=>testUI.handlers.peer_typing({peer_device:'a'.repeat(64),active:false}));
+ assert.match(await page.locator('#peer-state').innerText(),/В сети/);
+ await page.locator('#composer').fill('typing');
+ await page.locator('#composer').fill('');
+ assert.deepEqual(await page.evaluate(()=>window.sent.filter(x=>x.type==='typing').slice(-2).map(x=>x.active)),[true,false]);
  // Actual browser microphone + AudioWorklet capture, explicit accept and mute.
  await page.evaluate(()=>{
   window.microphoneRequests=0;window.callStreams=[];

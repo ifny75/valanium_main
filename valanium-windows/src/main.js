@@ -149,6 +149,27 @@ function applyRead(ids) {
   }
 }
 
+let readTimer;
+function scheduleVisibleReads() {
+  clearTimeout(readTimer);
+  readTimer = setTimeout(() => {
+    const peer = state.current;
+    if (!peer || isGroupKey(peer) || connectionKind !== "online" || document.hidden || !document.hasFocus()
+      || !settingsPage.classList.contains("hidden") || $("screen-main").classList.contains("hidden")
+      || document.querySelector("dialog[open],.modal:not(.hidden)") || !permits("read_receipts", peer)) return;
+    const list = $("messages");
+    const viewport = list.getBoundingClientRect();
+    if (!viewport.height) return;
+    const ids = [];
+    for (const row of list.querySelectorAll("li.in[data-message-id]")) {
+      if (row.dataset.deliveryConversation !== conversationOf(peer)) continue;
+      const rect = row.getBoundingClientRect();
+      if (Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top) > 8) ids.push(row.dataset.messageId);
+    }
+    sendRead(peer, ids);
+  }, 180);
+}
+
 function sendRead(peer, ids) {
   const unique = [...new Set(ids.filter((id) => id && !state.sentReadIds.has(id)))];
   if (peer && unique.length) {
@@ -251,6 +272,15 @@ let connectionKind = "offline";
 function setConnection(kind, text) {
   const was = connectionKind;
   connectionKind = kind;
+  if (kind !== was) {
+    if (kind === "online") {
+      renewPresence();
+      scheduleVisibleReads();
+    } else {
+      clearTimeout(presenceTimer);
+      if (was === "online") resetPeerActivity();
+    }
+  }
   const networkStatus = $("connection-route-state");
   if (networkStatus) { networkStatus.textContent = text; networkStatus.dataset.state = kind; }
   if (kind === "offline" && was !== "offline") toast(trTemplate`Связь потеряна: ${text}`);
@@ -1139,7 +1169,10 @@ function renderConversations() {
     paintName(name, peer);
     if (pins.has(peer)) name.prepend("📌 ");
     const preview = document.createElement("span");
-    preview.textContent = entry.preview || (entry.conversation ? tr("Сообщений пока нет") : tr("Новое устройство"));
+    const typing = typingPeers.has(peer);
+    avatar.classList.toggle("online", isOnline(peer));
+    preview.classList.toggle("typing", typing && !calls);
+    preview.textContent = typing ? tr("печатает…") : entry.preview || (entry.conversation ? tr("Сообщений пока нет") : tr("Новое устройство"));
     copy.append(name, preview);
     button.append(avatar, copy);
     if (calls) {
@@ -1196,6 +1229,7 @@ function selectConversation(peer) {
     history.get(leaving).scrollTop = $("messages").scrollTop;
   }
 
+  if (state.current !== peer) stopTyping();
   state.current = peer;
   const group = isGroupKey(peer) ? state.groups.get(groupIdOf(peer)) : null;
   const entry = state.conversations.get(peer);
@@ -1225,8 +1259,8 @@ function selectConversation(peer) {
   // Ответ и надпись «печатает» относились к прошлому чату.
   replyingTo = null;
   renderReplyBar();
-  showTyping(peer, typingPeers.has(peer));
   refreshPeerState();
+  scheduleVisibleReads();
   $("chat-header").classList.remove("hidden");
   $("form-send").classList.remove("hidden");
   $("chat-empty").classList.add("hidden");
@@ -1323,6 +1357,7 @@ $("form-send").addEventListener("submit", async (event) => {
   $("composer").focus({ preventScroll: true });
   const body = $("composer").value.trim();
   if (!body || !state.current) return;
+  stopTyping();
   $("composer").value = "";
   resizeComposer();
   updateComposerCalculation();
@@ -1400,9 +1435,10 @@ $("composer").addEventListener("keydown", (event) => {
  * чат: заново разбирать base64 фотографии на каждое переключение незачем.
  */
 function paintDelivery(label, value, read) {
+  read = read || value === "read";
   label.title = deliveryLabel(value, read);
   label.setAttribute("aria-label", label.title);
-  const mark = read ? "✓✓" : {accepted:"✓", delivered:"✓✓", queued:"◷", sending:"…"}[value];
+  const mark = read || value === "delivered" ? label.title : {accepted:"✓", queued:"◷", sending:"…"}[value];
   label.textContent = mark ?? label.title;
   label.classList.toggle("seen", read);
 }
@@ -2029,6 +2065,7 @@ const handlers = {
     // Экран с фразой не смахиваем: AUTH_OK приходит сразу за регистрацией, и
     // без этой проверки человек увидел бы свои 24 слова на долю секунды.
     if (!backupWizardOpen()) showScreen("screen-main");
+    if (!presenceTimer) renewPresence();
     submit({ type: "conversations" });
   },
 
@@ -2124,10 +2161,11 @@ const handlers = {
     );
 
     if (peer === state.current) {
+      if (!group && typingPeers.has(peer)) showTyping(peer, false);
       // В группе отчёт о прочтении отправлять некому одному: адресата у него
       // нет, и слать его каждому участнику значило бы рассказывать всем, кто
       // что открыл. В диалоге всё как было.
-      if (content.id && !group) sendRead(peer, [content.id]);
+      if (content.id && !group) scheduleVisibleReads();
     } else if (group) {
       group.unread += 1;
     } else {
@@ -2196,13 +2234,11 @@ const handlers = {
     }
 
     const page = [];
-    const visibleIncoming = [];
     const peer = peerOf(event.conversation);
     for (const item of ordered) {
       const built = buildMessage(item, peer, event.conversation);
       if (!built) continue;
       page.push({ created_at: item.created_at, node: built.node });
-      if (built.content?.id && !item.outgoing) visibleIncoming.push(built.content.id);
     }
     // Страница всегда старше того, что уже лежит в кэше.
     entry.items.unshift(...page);
@@ -2222,7 +2258,7 @@ const handlers = {
       paintConversation(event.conversation);
     }
 
-    sendRead(state.current, visibleIncoming);
+    scheduleVisibleReads();
   },
 
   profile(event) {
@@ -2304,7 +2340,12 @@ const handlers = {
   },
 
   peer_online(event) {
-    seenOnline.set(event.peer_device, Date.now());
+    clearTimeout(seenOnline.get(event.peer_device));
+    seenOnline.set(event.peer_device, setTimeout(() => {
+      seenOnline.delete(event.peer_device);
+      if (event.peer_device === state.current) refreshPeerState();
+      renderConversations();
+    }, 100000));
     if (event.peer_device === state.current) refreshPeerState();
     renderConversations();
   },
@@ -2348,7 +2389,10 @@ const handlers = {
   privacy_maximized(event) { ownEcho = false; handlers.privacy(event); },
 
   privacy(event) {
+    const previousPresence = JSON.stringify(privacy?.presence);
     privacy = event.privacy;
+    if (previousPresence !== JSON.stringify(privacy?.presence)) renewPresence();
+    scheduleVisibleReads();
     if (maximumPrivacyPending && event.type === "privacy_maximized") {
       maximumPrivacyPending = false;
       $("privacy-maximize").disabled = false;
@@ -2396,7 +2440,12 @@ const handlers = {
       return;
     }
 
-    $("recovery-code-box").classList.remove("hidden");
+    if (!settingsPage.classList.contains("hidden") && !document.querySelector('.settings-section[data-section="security"]').classList.contains("hidden")) {
+      $("recovery-code-box").classList.remove("hidden");
+    } else {
+      state.recoveryWords = "";
+      return;
+    }
     $("copy-recovery-code").classList.remove("hidden");
     $("recovery-code-text").textContent = event.words;
     $("show-recovery-code").textContent = tr("Скрыть");
@@ -2735,13 +2784,8 @@ function applyPreferences() {
     shell.style.height = `calc(${100 * inverse}vh - ${40 * inverse}px)`;
   }
   const settingsBody = document.querySelector(".settings-body");
-  if (scale === 1) {
-    settingsBody.style.removeProperty("zoom");
-    settingsBody.style.removeProperty("width");
-  } else {
-    settingsBody.style.zoom = String(scale);
-    settingsBody.style.width = `${100 / scale}%`;
-  }
+  // CSS zoom already scales percentage dimensions relative to the parent.
+  settingsBody.style.zoom = String(Math.min(scale, Math.max(.85, window.innerWidth / 790)));
   root.style.setProperty("--sidebar-width", `${preferences.sidebarWidth}px`);
   root.style.setProperty("--wallpaper-intensity", String(preferences.wallpaperIntensity));
   document.body.dataset.dividers = preferences.dividers;
@@ -2760,6 +2804,7 @@ function applyPreferences() {
     button.classList.toggle("active", button.dataset.theme === preferences.theme);
   }
   for (const button of document.querySelectorAll(".settings-colors [data-color]")) {
+    button.style.setProperty("--swatch", button.dataset.color);
     button.classList.toggle("active", button.dataset.color.toLowerCase() === preferences.accent.toLowerCase());
   }
   for (const [selector, attribute, current] of [
@@ -2842,6 +2887,8 @@ $("appearance-open").addEventListener("click", () => {
 });
 $("appearance-close").addEventListener("click", () => {
   settingsPage.classList.add("hidden");
+  hideSecurityValues();
+  scheduleVisibleReads();
   syncWindowTitle();
 });
 
@@ -3096,6 +3143,8 @@ document.addEventListener("keydown", (event) => {
   if (!$("exceptions-modal").classList.contains("hidden")) return closeExceptions();
   if (!$("photo-editor").classList.contains("hidden")) return closeEditor();
   settingsPage.classList.add("hidden");
+  hideSecurityValues();
+  scheduleVisibleReads();
   syncWindowTitle();
   $("verification").classList.add("hidden");
 });
@@ -3828,6 +3877,27 @@ setInterval(() => {
   if (!document.hidden && card && (card.getClientRects().length || (preferences.transport === "onion" && state.device))) refreshOnionize();
 }, 3000);
 
+function hideSecurityValues() {
+  if (!$("recovery-code-box").classList.contains("hidden")) state.recoveryWords = "";
+  $("show-recovery-code").textContent = tr("Показать фразу");
+  $("recovery-code-text").textContent = "";
+  $("recovery-code-box").classList.add("hidden");
+  $("copy-recovery-code").classList.add("hidden");
+  $("lock-current").value = $("lock-next").value = "";
+}
+function openPrivacyGroup(index) {
+  openSettingsSection("privacy");
+  privacyTab = index;
+  renderPrivacyTabs();
+  renderPrivacy();
+}
+for (const shortcut of document.querySelectorAll("[data-jump]")) {
+  shortcut.onclick = () => {
+    if (shortcut.dataset.jump === "activity") {
+      openPrivacyGroup(PRIVACY_GROUPS.findIndex(group => group.rules.some(rule => rule.key === "presence")));
+    } else openSettingsSection(shortcut.dataset.jump);
+  };
+}
 function openSettingsSection(name) {
   for (const button of document.querySelectorAll("#settings-nav button[data-section]")) {
     button.classList.toggle("active", button.dataset.section === name);
@@ -3836,7 +3906,10 @@ function openSettingsSection(name) {
   for (const section of document.querySelectorAll(".settings-section")) {
     section.classList.toggle("hidden", section.dataset.section !== name);
   }
-  $("settings-content").scrollTop = 0;
+  $("settings-content").scrollTo({top:0, behavior:"instant"});
+  $("settings-search").value = "";
+  $("settings-search-results").replaceChildren();
+  if (name !== "security") hideSecurityValues();
   // Числа спрашиваем при открытии раздела: держать их свежими всё время —
   // значит опрашивать базу впустую.
   if (name === "data") submit({ type: "storage" });
@@ -3854,7 +3927,7 @@ function openSettingsSection(name) {
  */
 const PRIVACY_GROUPS = [
   {
-    title: tr("Кто может обращаться"),
+    title: tr("Сообщения"),
     rules: [
       {
         key: "direct_messages",
@@ -3865,12 +3938,12 @@ const PRIVACY_GROUPS = [
     ],
   },
   {
-    title: tr("Что мне можно присылать"),
+    title: tr("Вложения и звонки"),
     rules: [
       { key: "media", label: tr("Фото и видео"), hint: tr("Вложения от незнакомых людей не будут показаны и сохранены.") },
       { key: "voice", label: tr("Голосовые сообщения"), hint: "" },
       { key: "files", label: tr("Файлы"), hint: "" },
-      { key: "calls", label: tr("Звонки"), hint: tr("Кто может проверять поддержку звонков. Звуковые вызовы ещё недоступны."), scopes: ["everyone", "approved", "contacts", "nobody"] },
+      { key: "calls", label: tr("Звонки"), hint: tr("Кто может вам звонить."), scopes: ["everyone", "approved", "contacts", "nobody"] },
       {
         key: "link_previews",
         label: tr("Превью ссылок"),
@@ -3880,7 +3953,7 @@ const PRIVACY_GROUPS = [
     ],
   },
   {
-    title: tr("Что видно обо мне"),
+    title: tr("Активность"),
     rules: [
       { key: "presence", label: tr("Сейчас в сети"), hint: "", scopes: ["everyone", "contacts", "nobody"] },
       {
@@ -3892,7 +3965,7 @@ const PRIVACY_GROUPS = [
       {
         key: "read_receipts",
         label: tr("Отчёты о прочтении"),
-        hint: tr("Если выключить, собеседник по-прежнему видит «отправлено», но не «прочитано»."),
+        hint: tr("Кому показывать доставку и прочтение ваших входящих сообщений."),
         scopes: ["everyone", "contacts", "nobody"],
       },
       { key: "typing", label: tr("Индикатор набора текста"), hint: "", scopes: ["everyone", "contacts", "nobody"] },
@@ -3987,6 +4060,7 @@ function privacyRow(spec) {
   const current = privacy[spec.key];
   const row = document.createElement("div");
   row.className = "privacy-rule";
+  row.dataset.rule = spec.key;
 
   const label = document.createElement("b");
   label.textContent = spec.label;
@@ -4011,6 +4085,8 @@ function privacyRow(spec) {
     button.addEventListener("click", () => {
       privacy[spec.key].scope = scope;
       savePrivacy();
+      if (spec.key === "presence") renewPresence();
+      if (spec.key === "typing") stopTyping();
       // Core synchronizes the persisted document with the server.
       // Обновляем только этот переключатель. Полная перерисовка списка
       // сбрасывала бы фокус в его начало, и пройти настройки с клавиатуры было
@@ -4184,7 +4260,7 @@ let ownEcho = false;
 
 function savePrivacy() {
   ownEcho = true;
-  submit({ type: "privacy_set", privacy });
+  void submit({ type: "privacy_set", privacy });
 }
 
 // --- прочее по разделам --------------------------------------------------------
@@ -5866,92 +5942,82 @@ function renderReplyBar() {
 
 // --- «печатает» ---------------------------------------------------------------------
 
-let typingSentAt = 0;
-let typingStop = 0;
+let typingSentAt = 0, typingStop, typingRecipient, presenceTimer;
+const typingPeers = new Map(), seenOnline = new Map();
+const isOnline = peer => seenOnline.has(peer);
 
-/**
- * Сигнал редкий намеренно: каждый — отдельный шифрованный конверт.
- *
- * Слать его на каждую букву значило бы утроить трафик и без пользы вращать
- * храповик MLS. Раз в четыре секунды достаточно, чтобы надпись не гасла.
- */
+function renewPresence() {
+  clearTimeout(presenceTimer);
+  if (!privacy || document.hidden || connectionKind !== "online" || $("screen-main").classList.contains("hidden")) return;
+  void submit({type:"announce_presence"});
+  presenceTimer = setTimeout(renewPresence, 60000);
+}
+
+function stopTyping() {
+  clearTimeout(typingStop);
+  if (typingRecipient && connectionKind === "online" && permits("typing", typingRecipient)) {
+    void submit({type:"typing", recipient_device:typingRecipient, active:false});
+  }
+  typingRecipient = null;
+  typingSentAt = 0;
+}
+
 $("composer").addEventListener("input", () => {
   const peer = state.current;
-  if (!peer || !permits("typing", peer)) return;
-
-  const now = Date.now();
-  if (now - typingSentAt > 4000) {
-    typingSentAt = now;
-    submit({ type: "typing", recipient_device: peer, active: true });
+  if (!peer || isGroupKey(peer) || !$("composer").value.trim()
+      || connectionKind !== "online" || !permits("typing", peer)) return stopTyping();
+  if (typingRecipient !== peer || Date.now() - typingSentAt >= 3000) {
+    typingRecipient = peer;
+    typingSentAt = Date.now();
+    void submit({type:"typing", recipient_device:peer, active:true});
   }
   clearTimeout(typingStop);
-  typingStop = setTimeout(() => {
-    typingSentAt = 0;
-    submit({ type: "typing", recipient_device: peer, active: false });
-  }, 5000);
+  typingStop = setTimeout(stopTyping, 4200);
 });
 
-const typingPeers = new Map();
+function resetPeerActivity() {
+  stopTyping();
+  for (const cache of [typingPeers, seenOnline]) {
+    for (const timer of cache.values()) clearTimeout(timer);
+    cache.clear();
+  }
+  refreshPeerState();
+  renderConversations();
+}
 
 function showTyping(peer, active) {
   clearTimeout(typingPeers.get(peer));
-  if (active) {
-    // Страховка от потерянного «перестал печатать»: надпись обязана гаснуть
-    // сама, иначе она залипнет навсегда.
-    typingPeers.set(peer, setTimeout(() => showTyping(peer, false), 8000));
-  } else {
-    typingPeers.delete(peer);
-  }
-  if (peer !== state.current) return;
-  const node = $("peer-state");
-  if (active) {
-    // Точки — отдельные элементы: так они действительно набирают, а не стоят
-    // тремя символами в строке.
-    node.textContent = tr("печатает");
+  if (active) typingPeers.set(peer, setTimeout(() => showTyping(peer, false), 8000));
+  else typingPeers.delete(peer);
+  if (peer === state.current) refreshPeerState();
+  renderConversations();
+}
+
+function refreshPeerState() {
+  const peer = state.current, node = $("peer-state");
+  if (!peer) return;
+  const typing = typingPeers.has(peer);
+  const online = isOnline(peer);
+  node.classList.toggle("typing", typing);
+  node.classList.toggle("peer-recently-online", !typing && online);
+  node.textContent = typing ? tr("печатает") : online ? tr("● В сети") : tr("Сквозное шифрование");
+  node.title = online ? tr("Получен недавний сигнал с устройства собеседника") : "";
+  if (typing) {
     const dots = document.createElement("span");
     dots.className = "typing-dots";
-    dots.append(document.createElement("i"), document.createElement("i"),
-      document.createElement("i"));
+    dots.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
     node.appendChild(dots);
-    node.classList.remove("peer-recently-online");
-    node.classList.add("typing");
-  } else {
-    node.classList.remove("typing");
-    refreshPeerState();
   }
 }
 
-// --- присутствие -------------------------------------------------------------
-
-/**
- * Когда собеседник в последний раз объявился.
- *
- * «В сети» здесь означает «прислал признак жизни недавно», а не «держит
- * соединение прямо сейчас». Сигнала о выходе не существует: связь рвётся молча,
- * и отправить его в этот момент уже нечем. Поэтому отметка устаревает сама —
- * иначе надпись «в сети» висела бы вечно и лгала.
- */
-const seenOnline = new Map();
-
-/** Сколько отметка считается свежей. */
-const ONLINE_TTL = 5 * 60 * 1000;
-
-function isOnline(peer) {
-  const at = seenOnline.get(peer);
-  return Boolean(at) && Date.now() - at < ONLINE_TTL;
-}
-
-/** Подпись под именем собеседника: набор текста важнее присутствия. */
-function refreshPeerState() {
-  const peer = state.current;
-  const node = $("peer-state");
-  if (!peer) return;
-  if (typingPeers.has(peer)) return;
-  node.classList.remove("typing");
-  node.textContent = isOnline(peer) ? tr("● В сети недавно") : tr("Статус не сообщается");
-  node.classList.toggle("peer-recently-online", isOnline(peer));
-  node.title = tr("Приложение запоминает ключ собеседника и остановит отправку, если он неожиданно изменится");
-}
+$("messages").addEventListener("scroll", scheduleVisibleReads, {passive:true});
+window.addEventListener("focus", scheduleVisibleReads);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopTyping();
+  renewPresence();
+  scheduleVisibleReads();
+});
+new MutationObserver(scheduleVisibleReads).observe($("messages"), {childList:true});
 
 // --- пароль при запуске (Windows) ------------------------------------------
 
@@ -6039,22 +6105,50 @@ function settingsMatches(text, query) {
   return terms.length>0 && terms.every(term=>words.some(word=>word.startsWith(term)));
 }
 
-// Search all settings without hiding controls or changing their values.
+// Index labels only, including privacy rules whose controls are not mounted yet.
 $("settings-search").addEventListener("input", () => {
-  const query=$("settings-search").value.trim().toLocaleLowerCase(getLocale());
-  const results=$("settings-search-results");results.replaceChildren();
-  if(!query)return;
-  const seen=new Set();
-  for(const title of [...document.querySelectorAll(".settings-section h1,.settings-section h2,.settings-section h3,.settings-section label,.settings-section .setting-label,.settings-section p,.settings-section .settings-card>b,.settings-section .setting-row>b,.settings-section .pc-route-choice b")].sort((a,b)=>a.textContent.trim().length-b.textContent.trim().length)) {
-    const text=title.textContent.trim().replace(/\s+/g," ").slice(0,140);
-    const section=title.closest(".settings-section");
-    if(!section||!settingsMatches(text,query)||seen.has(text)||seen.size>=8)continue;
-    if(section.dataset.section==="server"&&$("nav-server").hidden)continue;
-    seen.add(text);const button=document.createElement("button");button.type="button";button.textContent=text;
-    button.addEventListener("click",()=>{openSettingsSection(section.dataset.section);title.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});title.classList.add("settings-search-hit");setTimeout(()=>title.classList.remove("settings-search-hit"),1800);$("settings-search").value="";results.replaceChildren();});
+  const query = $("settings-search").value.trim();
+  const results = $("settings-search-results");
+  results.replaceChildren();
+  if (!query) return;
+  const seen = new Set();
+  function add(text, section, reveal, aliases = "") {
+    if (seen.has(text) || seen.size >= 8 || !settingsMatches(text + " " + aliases, query)) return;
+    if (section === "server" && $("nav-server").hidden) return;
+    seen.add(text);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.onclick = () => {
+      openSettingsSection(section);
+      const target = reveal();
+      if (!target) return;
+      const fold = target.closest("details");
+      if (fold) fold.open = true;
+      target.scrollIntoView({block:"center", behavior:"instant"});
+      target.classList.add("settings-search-hit");
+      setTimeout(() => target.classList.remove("settings-search-hit"), 1600);
+      target.closest(".privacy-rule,.setting-row,.setting-block,.setting-range")?.querySelector("input,button")?.focus({preventScroll:true});
+    };
     results.append(button);
   }
-  if(!seen.size)results.textContent=tr("Настройка не найдена");
+  PRIVACY_GROUPS.forEach((group, index) => {
+    for (const rule of group.rules) {
+      add(rule.label, "privacy", () => {
+        openPrivacyGroup(index);
+        return document.querySelector('[data-rule="' + rule.key + '"]');
+      }, {presence:"онлайн online",typing:"печатает typing", read_receipts:"галочки прочитано доставка read delivered"}[rule.key]);
+    }
+  });
+  const selector = "h1,h2,h3,summary,.setting-block>b,.setting-row>span>b,.setting-range b,.profile-detail>span,.quick-links button,#profile-link-device";
+  for (const section of document.querySelectorAll(".settings-section")) {
+    for (const title of section.querySelectorAll(selector)) {
+      if (title.closest("[hidden]")) continue;
+      const text = (title.querySelector("b") || title).textContent.trim().replace(/\s+/g," ").slice(0,90);
+      add(text, section.dataset.section, () => title);
+    }
+  }
+  if (!seen.size) results.textContent = tr("Настройка не найдена");
 });
 $("settings-search").addEventListener("keydown",event=>{
   if(event.key==="Escape"){event.preventDefault();event.stopPropagation();$("settings-search").value="";$("settings-search-results").replaceChildren();}

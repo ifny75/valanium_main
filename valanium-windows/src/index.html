@@ -188,13 +188,10 @@
         <button id="entry-connection" class="entry-connection" type="button"><span>Подключение</span><b>Tor</b><i>Изменить →</i></button>
         <form id="form-entry" class="onboarding-form" autocomplete="off">
 
-
-
           <button class="ghost-button" type="button" id="entry-install-tor">Подготовить Tor</button>
           <button class="onboarding-submit" type="submit" id="entry-submit">Зарегистрироваться</button>
         </form>
         <div class="entry-actions"><button id="open-recover" type="button">Восстановить по 24 словам</button><button id="pairing-entry" type="button">Войти по QR или коду</button></div>
-
 
         <p id="entry-error" class="form-error" role="alert"></p>
       </div>
@@ -342,16 +339,17 @@
     </section>
 
     <section id="settings-page" class="settings-page hidden" aria-label="Настройки">
-      <button id="appearance-close" class="settings-close" type="button" aria-label="Закрыть настройки"><span class="ui-icon icon-cross"></span></button>
 
       <div class="settings-body">
         <nav class="settings-nav" id="settings-nav" aria-label="Разделы настроек">
-          <label class="settings-search-label" for="settings-search">Поиск настроек</label><input id="settings-search" type="search" placeholder="Найти настройку…" autocomplete="off" aria-controls="settings-search-results" /><div id="settings-search-results" aria-live="polite"></div>
-          <div class="settings-nav-head" aria-hidden="true">
-            <span class="settings-nav-logo"><i  class="messenger-mark" aria-hidden="true"></i></span>
-            <span><small>Valanium</small><b>Настройки</b></span>
+
+          <div class="settings-nav-head">
+            <button id="appearance-close" class="settings-close" type="button" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+            <b>Настройки</b>
           </div>
+          <label class="settings-search-label" for="settings-search">Поиск настроек</label><input id="settings-search" type="search" placeholder="Найти настройку…" autocomplete="off" aria-controls="settings-search-results" /><div id="settings-search-results" aria-live="polite"></div>
           <button type="button" data-section="profile" class="active"><span class="ui-icon icon-profile"></span>Мой профиль</button>
+          <button type="button" data-section="security"><span class="ui-icon icon-lock"></span>Безопасность</button>
           <button type="button" data-section="privacy"><span class="ui-icon icon-privacy"></span>Приватность</button>
           <button type="button" data-section="transport"><span class="ui-icon icon-transport"></span>Подключение</button>
           <button type="button" data-section="appearance"><span class="ui-icon icon-appearance"></span>Внешний вид</button>
@@ -364,8 +362,7 @@
         <div class="settings-content" id="settings-content">
           <section class="settings-section" data-section="profile">
             <h1>Мой профиль</h1>
-            <p class="settings-sub">Что о вас знают собеседники и чем вы подтверждаете, что это вы.</p>
-            <button type="button" class="link-device-row" id="profile-link-device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4m-7 3h2m5-6v.1M21 21v.1"/></svg>Подключить устройство<span>QR  ›</span></button>
+
           <section class="profile-settings settings-card">
           <div class="profile-settings-head">
             <button id="avatar-upload" class="profile-avatar-large" type="button" aria-label="Загрузить аватар"><span id="profile-avatar-text">ME</span></button>
@@ -384,15 +381,57 @@
             </div>
           </div>
           <div class="profile-detail"><span>Код для начала чата</span><button id="profile-chat-code" type="button">после обновления сервера</button></div>
+
+        </section>
+            <button type="button" class="link-device-row" id="profile-link-device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4m-7 3h2m5-6v.1M21 21v.1"/></svg>Подключить устройство<span>QR  ›</span></button>
+            <div class="settings-card quick-links">
+              <button type="button" data-jump="activity"><span class="ui-icon icon-privacy"></span>Кто видит мою активность</button>
+              <button type="button" data-jump="security"><span class="ui-icon icon-lock"></span>Безопасность и восстановление</button>
+            </div>
+
+          <section class="settings-card logout-card">
+            <div class="setting-row">
+              <span><b>Выйти из профиля</b><small>Аккаунт на сервере не удалится. Приложение переключится на чистое хранилище, а прежние локальные данные останутся на этом компьютере.</small></span>
+              <button id="logout-account" class="danger-action" type="button">Выйти</button>
+            </div>
+          </section>
+          </section>
+
+          <section class="settings-section hidden" data-section="security">
+            <h1>Безопасность</h1>
+            <p class="settings-sub">Защита входа, восстановление и связанные устройства.</p>
+            <div class="settings-card">
+              <div class="setting-block">
+                <b>Пароль при запуске</b>
+                <small>Дополнительная защита при запуске Valanium на этом компьютере.</small>
+                <p class="warning-strip">Пароль не восстанавливается. Забыли — базу придётся заводить заново, переписка на этом устройстве пропадёт.</p>
+                <div class="setting-actions">
+                  <input id="lock-current" type="password" placeholder="Текущий пароль, если он есть" autocomplete="current-password" />
+                  <input id="lock-next" type="password" placeholder="Новый пароль, пусто — снять" autocomplete="new-password" />
+                  <button id="lock-apply" class="ghost-button" type="button">Применить</button>
+                </div>
+                <p id="lock-state" class="storage-report">—</p>
+              </div>
+            </div>
+            <h2>Устройства</h2>
+            <div class="settings-card">
+              <div class="setting-block">
+                <b>Подключение телефона и ПК</b>
+                <p>Подключите оба устройства к одной сети Wi-Fi. Перенесутся аккаунт, контакты и история чатов. У каждого устройства останется свой ключ.</p>
+                <button id="pairing-settings" class="ghost-button" type="button">Подключить устройство</button>
+                <label class="pairing-discovery"><input type="checkbox" data-pairing-discovery checked /> Находить устройства в локальной сети</label>
+              </div>
+            </div>
+            <details class="settings-card settings-fold">
+              <summary>Ключи и отпечаток</summary>
           <div class="profile-detail"><span>Адрес этого устройства</span><button id="profile-device" type="button">—</button></div>
           <div class="profile-detail"><span><b>Ключ личности</b><small>Постоянный идентификатор аккаунта — в отличие от адреса устройства.</small></span><button id="profile-identity" type="button">—</button></div>
           <div class="profile-detail security-detail"><span><b>Криптографический отпечаток личности</b><small>Нужен для проверки, что ключ аккаунта не подменили. Сверяйте его с собеседником по другому каналу.</small></span><button id="copy-fingerprint" type="button"><code id="my-fingerprint">—</code></button></div>
-        </section>
-
+            </details>
 <section class="settings-card" id="recovery-card">
           <div class="setting-block">
             <b>Фраза восстановления</b>
-            <small>Двадцать четыре слова, равносильны аккаунту. Запишите на бумагу и держите там, где не держите компьютер. В переписку, скриншот и облако — нельзя. Это та же запись, что показывали при регистрации: ключ один, и новую фразу выдать нельзя.</small>
+            <small>Эти 24 слова дают полный доступ к аккаунту. Запишите их на бумаге. Не делитесь ими и не храните в облаке.</small>
             <div class="recovery-code-box hidden" id="recovery-code-box"><code id="recovery-code-text">—</code></div>
             <div class="setting-actions">
               <button id="show-recovery-code" class="ghost-button" type="button">Показать фразу</button>
@@ -408,25 +447,19 @@
             </div>
           </div>
 </section>
-          <section class="settings-card logout-card">
-            <div class="setting-row">
-              <span><b>Выйти из профиля</b><small>Аккаунт на сервере не удалится. Приложение переключится на чистое хранилище, а прежние локальные данные останутся на этом компьютере.</small></span>
-              <button id="logout-account" class="danger-action" type="button">Выйти</button>
-            </div>
           </section>
-          </section>
-
           <section class="settings-section hidden" data-section="privacy">
             <h1>Приватность</h1>
-            <p class="settings-sub">У каждого правила есть базовый круг и именные исключения. Сначала действует явный запрет, затем явное разрешение, и только потом круг.</p>
+            <p class="settings-sub">Выберите, с кем делиться информацией. Запреты в исключениях действуют первыми.</p>
+
+            <div id="privacy-tabs" class="privacy-tabs" role="tablist"></div>
+            <div id="privacy-groups"></div>
             <div class="privacy-group privacy-preset">
               <h2>Максимальная приватность</h2>
               <p>Tor и сообщения от одобренных контактов. Без статуса в сети, отметок прочтения, набора текста и превью ссылок.</p>
               <button id="privacy-maximize" class="ghost-button" type="button">Применить к этому аккаунту</button>
               <small>Разрешающие исключения сбрасываются, запреты сохраняются. Правила сохраняются без сети и синхронизируются при подключении.</small>
             </div>
-            <div id="privacy-tabs" class="privacy-tabs" role="tablist"></div>
-            <div id="privacy-groups"></div>
 
             <div class="privacy-group">
               <h3>Приглашения</h3>
@@ -480,31 +513,36 @@
             <h1>Внешний вид</h1>
             <p class="settings-sub">Оформление интерфейса. Хранится только на этом устройстве.</p>
 <div class="settings-preview">
-          <div class="preview-header"><span class="preview-avatar">MI</span><div><b>Mira</b><small>secure session · online</small></div></div>
+          <div class="preview-header"><span class="preview-avatar">MI</span><div><b>Mira</b><small>● В сети</small></div></div>
           <div class="preview-messages"><span>Ты уже внутри?</span><span class="mine">Да. Всё работает.</span><span>Отлично, тогда увидимся позже.</span></div>
           <div class="preview-composer">Сообщение…</div>
         </div>
 
         <div class="settings-card">
-          <div class="setting-block"><b>Тема</b><small>Общий фон приложения</small><div class="setting-segment" id="theme-segment"><button data-theme="dark" type="button">Фиолетовая</button><button data-theme="black" type="button">Чёрная</button><button data-theme="light" type="button">Светлая</button></div></div>
+          <div class="setting-block"><b>Тема</b><small>Общий фон приложения</small><div class="setting-segment" id="theme-segment"><button data-theme="dark" type="button">Тёмная</button><button data-theme="black" type="button">Чёрная</button><button data-theme="light" type="button">Светлая</button></div></div>
           <div class="setting-block"><b>Акцентный цвет</b><small>Сообщения и активные элементы</small><div class="settings-colors">
             <button data-color="#485fff" data-text="#ffffff" type="button" aria-label="Индиго"></button><button data-color="#7b2cff" data-text="#ffffff" type="button" aria-label="Фиолетовый"></button><button data-color="#f4f4f4" data-text="#080808" type="button" aria-label="Белый"></button><button data-color="#70a8ff" data-text="#07101d" type="button" aria-label="Синий"></button><button data-color="#67d4a3" data-text="#07140e" type="button" aria-label="Зелёный"></button><button data-color="#ed8674" data-text="#1b0906" type="button" aria-label="Коралловый"></button><input id="custom-accent" type="color" value="#7b2cff" aria-label="Свой цвет" />
           </div></div>
         </div>
 
+        <h2>Текст и масштаб</h2>
         <div class="settings-card">
           <label class="setting-range"><span><b>Размер текста сообщений</b><small>Меняется сразу в превью и открытой переписке</small></span><input id="font-range" type="range" min="13" max="22" value="15" /><output id="font-value">15 px</output></label>
           <label class="setting-range"><span><b>Масштаб интерфейса</b><small>Размер всей рабочей области</small></span><input id="scale-range" type="range" min="85" max="125" value="100" /><output id="scale-value">100%</output></label>
           <div class="setting-row"><span><b>Автоматический масштаб</b><small>Подстраивает интерфейс под размер окна и плотность экрана</small></span><button id="auto-scale-toggle" class="setting-toggle" type="button" role="switch"><i></i></button></div>
+        </div>
+        <details class="settings-card settings-fold">
+          <summary>Скругления, панели и аватары</summary>
           <label class="setting-range"><span><b>Скругление интерфейса</b></span><input id="radius-range" type="range" min="6" max="22" value="13" /><output id="radius-value">13 px</output></label>
           <label class="setting-range"><span><b>Скругление сообщений</b></span><input id="bubble-range" type="range" min="6" max="24" value="13" /><output id="bubble-value">13 px</output></label>
           <label class="setting-range"><span><b>Ширина сообщений</b></span><input id="width-range" type="range" min="55" max="88" value="72" /><output id="width-value">72%</output></label>
-          <label class="setting-range"><span><b>Blur панелей</b><small>Боковая панель, шапка и поле ввода</small></span><input id="blur-range" type="range" min="0" max="30" value="24" /><output id="blur-value">24 px</output></label>
+          <label class="setting-range"><span><b>Размытие панелей</b><small>Боковая панель, шапка и поле ввода</small></span><input id="blur-range" type="range" min="0" max="30" value="24" /><output id="blur-value">24 px</output></label>
           <label class="setting-range"><span><b>Прозрачность панелей</b></span><input id="opacity-range" type="range" min="65" max="100" value="82" /><output id="opacity-value">82%</output></label>
           <div class="setting-row"><span><b>Компактный режим</b><small>Меньше отступов в интерфейсе</small></span><button id="compact-toggle" class="setting-toggle" type="button"><i></i></button></div>
           <div class="setting-row"><span><b>Квадратные аватары</b><small>Форма аватаров во всём приложении</small></span><button id="square-toggle" class="setting-toggle" type="button"><i></i></button></div>
           <div class="setting-block"><b>Перегородки интерфейса</b><small>Выраженность линий между областями</small><div class="setting-segment" id="divider-segment"><button data-dividers="full" type="button">Чёткие</button><button data-dividers="soft" type="button">Мягкие</button><button data-dividers="none" type="button">Без линий</button></div></div>
-        </div>
+        </details>
+        <h2>Фон чата</h2>
         <div class="settings-card">
           <div class="setting-block"><b>Обои переписки</b><small>Фон под сообщениями. Рисуются на месте и подхватывают акцентный цвет — картинка на диск не кладётся.</small>
             <div class="wallpaper-grid" id="wallpaper-grid">
@@ -521,6 +559,7 @@
           <label class="setting-range"><span><b>Насыщенность обоев</b></span><input id="wallpaper-range" type="range" min="10" max="100" value="45" /><output id="wallpaper-value">45%</output></label>
         </div>
 
+        <h2>Интерфейс</h2>
         <div class="settings-card">
           <div class="setting-block"><b>Гарнитура интерфейса</b><small>Шрифт всего приложения, кроме заголовков</small><div class="setting-segment setting-segment-4" id="font-segment"><button data-font="inter" type="button">Inter</button><button data-font="system" type="button">Системный</button><button data-font="rounded" type="button">Округлый</button><button data-font="mono" type="button">Моно</button></div></div>
           <label class="setting-range"><span><b>Ширина боковой панели</b></span><input id="sidebar-range" type="range" min="240" max="420" value="310" /><output id="sidebar-value">310 px</output></label>
@@ -529,8 +568,7 @@
 
         <div class="settings-card">
           <div class="setting-block"><b>Анимации</b><small>Появление сообщений, карточек и переходов</small><div class="setting-segment" id="motion-segment"><button data-motion="full" type="button">Полные</button><button data-motion="reduced" type="button">Умеренные</button><button data-motion="off" type="button">Выключены</button></div></div>
-          <div class="setting-block"><b>Формат времени</b><small>Подпись под сообщением</small><div class="setting-segment setting-segment-2" id="clock-segment"><button data-clock="24" type="button">24 часа</button><button data-clock="12" type="button">AM / PM</button></div></div>
-          <div class="setting-block"><b>Отправка сообщения</b><small>Чем отправлять, а чем переносить строку</small><div class="setting-segment setting-segment-2" id="sendkey-segment"><button data-sendkey="enter" type="button">Enter</button><button data-sendkey="ctrl" type="button">Ctrl + Enter</button></div></div>
+
         </div>
 
         <button id="settings-reset" class="settings-reset" type="button">Сбросить оформление</button>
@@ -538,10 +576,15 @@
 
           <section class="settings-section hidden" data-section="messages">
             <h1>Чат и сообщения</h1>
-            <p class="settings-sub">Как ведёт себя переписка. Всё это хранится на устройстве и на сервер не уходит.</p>
+            <p class="settings-sub">Отправка, голосовые сообщения и уведомления на этом компьютере.</p>
+            <div class="settings-card quick-links">
+              <button type="button" data-jump="activity"><span class="ui-icon icon-privacy"></span>Статус в сети, набор и прочтение</button>
+            </div>
             <div class="settings-card">
+          <div class="setting-block"><b>Формат времени</b><small>Подпись под сообщением</small><div class="setting-segment setting-segment-2" id="clock-segment"><button data-clock="24" type="button">24 часа</button><button data-clock="12" type="button">AM / PM</button></div></div>
+          <div class="setting-block"><b>Отправка сообщения</b><small>Чем отправлять, а чем переносить строку</small><div class="setting-segment setting-segment-2" id="sendkey-segment"><button data-sendkey="enter" type="button">Enter</button><button data-sendkey="ctrl" type="button">Ctrl + Enter</button></div></div>
               <div class="setting-row">
-                <span><b>Спрашивать перед удалением</b><small>Удаление нельзя отменить: сообщение стирается из базы, а «у обоих» ещё и уходит просьбой собеседнику.</small></span>
+                <span><b>Спрашивать перед удалением</b><small>Перед удалением сообщения появится запрос подтверждения.</small></span>
                 <button id="toggle-confirm-delete" class="setting-toggle" type="button" role="switch"><i></i></button>
               </div>
               <div class="setting-row">
@@ -552,7 +595,7 @@
             <div class="settings-card notification-settings">
               <div class="setting-block">
                 <b>Уведомления о сообщениях</b>
-                <small>Кастомная карточка поверх приложения. Параметры применяются сразу.</small>
+                <small>Настройте вид и содержимое уведомлений.</small>
                 <div id="notification-preview" class="notification-preview">
                   <span class="notification-preview-avatar">A</span>
                   <span><b>Новое сообщение</b><small>Привет! Это предпросмотр уведомления.</small></span>
@@ -563,7 +606,7 @@
               <div class="setting-block"><b>Цвет карточки</b><small>Фон и цветовой акцент уведомления</small><div class="notification-colors" id="notification-colors"><button type="button" data-notification-color="graphite" aria-label="Графит"></button><button type="button" data-notification-color="violet" aria-label="Фиолетовый"></button><button type="button" data-notification-color="blue" aria-label="Синий"></button><button type="button" data-notification-color="green" aria-label="Зелёный"></button></div></div>
               <div class="setting-block"><b>Положение</b><div class="setting-segment setting-segment-2" id="notification-position"><button type="button" data-notification-position="top">Сверху</button><button type="button" data-notification-position="bottom">Снизу</button></div></div>
               <div class="setting-block"><b>Содержимое уведомлений</b><div class="setting-segment setting-segment-4" id="notification-content"><button type="button" data-notification-content="hidden">Скрыто</button><button type="button" data-notification-content="sender">Отправитель</button><button type="button" data-notification-content="text">Текст</button><button type="button" data-notification-content="both">Всё</button></div></div>
-              <div class="setting-row"><span><b>Звук уведомления</b><small>Используется notifiations2.mp3</small></span><button id="notification-sound-toggle" class="setting-toggle" type="button" role="switch"><i></i></button></div>
+              <div class="setting-row"><span><b>Звук уведомления</b></span><button id="notification-sound-toggle" class="setting-toggle" type="button" role="switch"><i></i></button></div>
               <div class="setting-row"><span><b>Запускать вместе с Windows</b><small>Окно при этом не открывается — Valanium ждёт в трее и принимает сообщения. Закрытие крестиком тоже прячет окно, а не выходит: выйти можно из меню значка.</small></span><button id="autostart-toggle" class="setting-toggle" type="button" role="switch"><i></i></button></div>
             </div>
           </section>
@@ -617,11 +660,11 @@
 
           <section class="settings-section hidden" data-section="data">
             <h1>Данные</h1>
-            <p class="settings-sub">Что лежит на этом устройстве и что с этим можно сделать.</p>
+            <p class="settings-sub">Обновления, место на диске и перенос данных.</p>
             <div class="settings-card">
               <div class="setting-block">
                 <b>Версия приложения</b>
-                <small>Valanium автоматически скачивает новые версии внутри приложения и проверяет подпись и SHA-256. В режиме Tor обновления идут через onion. Перезапуск — по вашему нажатию, аккаунт и переписка сохраняются.</small>
+                <small>Перед установкой Valanium проверит подпись обновления.</small>
                 <p id="update-status" class="storage-report">Проверяем обновления…</p>
                 <div class="setting-actions">
                   <button id="update-check" class="ghost-button" type="button">Проверить обновления</button>
@@ -630,35 +673,22 @@
               </div>
               <div class="setting-block">
                 <b>Локальная база</b>
-                <small>Переписка, ключи и настройки приватности лежат в запечатанном файле. Каждая запись зашифрована отдельно, ключ выведен из пароля устройства и на диск не попадает.</small>
+                <small>Сообщения, ключи и настройки приватности зашифрованы на этом компьютере.</small>
                 <div class="setting-actions"><button id="data-path" class="ghost-button" type="button">Показать путь</button></div>
               </div>
               <div class="setting-block">
                 <b>Сколько занято</b>
-                <small>Считается вместе с журналом SQLite: свежие записи лежат в нём, и без него база с полной перепиской выглядела бы пустой.</small>
+                <small>Включая изменения в журнале базы данных.</small>
                 <p id="storage-report" class="storage-report">—</p>
                 <div class="setting-actions"><button id="storage-refresh" class="ghost-button" type="button">Обновить</button></div>
               </div>
-              <div class="setting-block">
-                <b>Пароль при запуске</b>
-                <small>Ключ базы лежит под защитой Windows и привязан к вашей учётной записи. Этого хватает, если компьютер унесли выключенным, но не против программы, работающей под вами же: расшифровать файл сможет она сама. Пароль добавляет то, чего у неё нет, — его нигде нет и на диске тоже.</small>
-                <p class="warning-strip">Пароль не восстанавливается. Забыли — базу придётся заводить заново, переписка на этом устройстве пропадёт.</p>
-                <div class="setting-actions">
-                  <input id="lock-current" type="password" placeholder="Текущий пароль, если он есть" autocomplete="current-password" />
-                  <input id="lock-next" type="password" placeholder="Новый пароль, пусто — снять" autocomplete="new-password" />
-                  <button id="lock-apply" class="ghost-button" type="button">Применить</button>
-                </div>
-                <p id="lock-state" class="storage-report">—</p>
-              </div>
-              <div class="setting-block">
-                <b>Подключение телефона и ПК</b>
-                <p>Подключите оба устройства к одной сети Wi-Fi. Перенесутся аккаунт, контакты и история чатов. У каждого устройства останется свой ключ.</p>
-                <button id="pairing-settings" class="ghost-button" type="button">Подключить устройство</button>
-                <label class="pairing-discovery"><input type="checkbox" data-pairing-discovery checked /> Находить устройства в локальной сети</label>
-              </div>
+
+            </div>
+            <details class="settings-card settings-fold">
+              <summary>Перенос через файл</summary>
               <div class="setting-block">
                 <b>Перенос аккаунта на другое устройство</b>
-                <p class="warning-strip">Этот файл — весь ваш аккаунт: ключи личности и устройства, состояние шифрования и вся переписка целиком. Кто получит файл и пароль к нему, тот сможет читать вашу переписку и писать от вашего имени. Это не резервная копия для облака и не то, что отправляют себе в мессенджер.</p>
+                <p class="warning-strip">Файл содержит ключи и переписку. Любой, кто получит файл и пароль, сможет читать сообщения и писать от вашего имени.</p>
                 <small>Файл запечатан отдельным паролем — не паролем этого устройства. Передавать файл и пароль одним каналом нельзя.</small>
                 <div class="setting-actions">
                   <input id="export-password" type="password" placeholder="Пароль файла, от 8 знаков" autocomplete="new-password" />
@@ -673,15 +703,14 @@
                 </div>
                 <input id="import-file" type="file" accept=".valanium,text/plain" class="hidden" />
               </div>
+            </details>
+            <div class="settings-card">
               <div class="setting-block">
                 <b>Переписки на этом устройстве</b>
                 <small>Стирает историю всех бесед здесь. У собеседников она останется: их копии нам не принадлежат.</small>
                 <div class="setting-actions"><button id="wipe-conversations" class="reset-button" type="button">Стереть все переписки</button></div>
               </div>
-              <div class="setting-block">
-                <b>Экспорт и резервные копии</b>
-                <small>Ещё не сделаны. Незашифрованный экспорт добавлять не будем: он свёл бы на нет всё остальное.</small>
-              </div>
+
             </div>
           </section>
         </div>
