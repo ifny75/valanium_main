@@ -492,20 +492,35 @@
 
           <section class="settings-section hidden" data-section="transport">
             <h1>Подключение</h1>
-            <p class="settings-sub">Tor выбран по умолчанию. Auto доступен по вашему выбору.</p>
-            <div class="pc-route-options" id="transport-segment" role="radiogroup" aria-label="Подключение">
-              <button class="pc-route-choice" data-transport="onion" type="button" role="radio" aria-checked="true"><b>Tor <span>По умолчанию</span></b><small>Только через сеть Tor, без перехода на прямое соединение.</small></button>
-              <button class="pc-route-choice" data-transport="auto" type="button" role="radio" aria-checked="false"><b>Auto</b><small>Автоматический выбор рабочего маршрута. Может использовать Relay.</small></button>
+            <div class="settings-card net-row net-status">
+              <svg class="net-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/></svg>
+              <div><b id="connection-route-state" role="status">Подключение подготавливается</b><small id="network-mode"></small></div>
+              <button id="network-retry" class="ghost-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/></svg>Переподключить</button>
             </div>
-            <div class="pc-connection-state"><p id="connection-route-state" role="status">Подключение подготавливается</p><button id="network-retry" class="ghost-button" type="button">Переподключить</button></div>
-            <div class="setting-actions"><button id="delivery-diagnostics" class="ghost-button" type="button">Задержки доставки</button></div><pre id="delivery-timings" class="storage-report"></pre>
-            <div class="settings-card routing-note" id="onionize-card">
-              <div class="setting-block">
-                <b>Встроенный Tor</b><small id="onionize-note">Проверяем состояние Tor…</small>
-                <div class="setting-actions"><button id="onionize-install" class="ghost-button" type="button">Установить Tor</button><button id="onionize-start" class="ghost-button hidden" type="button">Запустить</button><button id="onionize-stop" class="ghost-button hidden" type="button">Остановить</button></div>
-                <p class="hop-note" id="onionize-hint"></p>
+            <h2>Маршрут</h2>
+            <div class="settings-card" id="transport-segment" role="radiogroup" aria-label="Маршрут">
+              <button class="net-row" data-transport="onion" type="button" role="radio" aria-checked="true">
+                <svg class="net-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 6v5c0 5 3.8 8.5 8 10.5 4.2-2 8-5.5 8-10.5V6Z"/><path d="m8.6 11.6 2.4 2.5 4.6-4.8"/></svg>
+                <span><b>Tor</b><small>Только через Tor. Прямое подключение отключено.</small></span><i aria-hidden="true"></i>
+              </button>
+              <button class="net-row" data-transport="auto" type="button" role="radio" aria-checked="false">
+                <svg class="net-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c6 0 7 12 14 12h2m-3-3 3 3-3 3M3 18h2c2.4 0 4-2 5-4m4-6c1-1 2-2 5-2h2m-3-3 3 3-3 3"/></svg>
+                <span><b>Auto</b><small>Автоматический выбор между Relay и Tor.</small></span><i aria-hidden="true"></i>
+              </button>
+            </div>
+            <h2>Сеть и диагностика</h2>
+            <div class="settings-card" id="onionize-card">
+              <div class="net-row">
+                <svg class="net-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg>
+                <div><b>Встроенный Tor</b><small id="onionize-note">Проверяем состояние Tor…</small></div>
+                <button id="onionize-install" class="ghost-button" type="button">Установить Tor</button><button id="onionize-start" class="ghost-button hidden" type="button">Запустить</button><button id="onionize-stop" class="ghost-button hidden" type="button">Остановить</button>
               </div>
-              <details class="pc-network-details"><summary>Технические подробности</summary><pre id="onionize-circuit" class="tor-circuit"></pre></details>
+              <details class="settings-fold"><summary>Технические подробности</summary>
+                <div class="net-info"><p id="onionize-hint"></p><pre id="onionize-circuit"></pre></div>
+              </details>
+              <details class="settings-fold" id="network-metrics"><summary>Задержки доставки</summary>
+                <div class="net-info"><pre id="delivery-timings" role="status"></pre><button id="delivery-diagnostics" class="ghost-button" type="button">Обновить</button></div>
+              </details>
             </div>
           </section>
 

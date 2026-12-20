@@ -95,7 +95,14 @@ const server=http.createServer((req,res)=>{
  // The empty PC reads a real QR from a synthetic video track, then releases the camera.
  await page.evaluate(()=>{testUI.pairing.stop();testUI.state.device='';testUI.showScreen('screen-entry');testUI.pairing.start(false);});
  await page.locator('#pairing-entry').click();
- assert.ok(!await page.evaluate(()=>window.sent.some(x=>x.type==='pairing_listen')));
+ async function usePhoneCode() {
+  assert.equal(await page.evaluate(()=>window.sent.at(-1).type),'pairing_listen');
+  await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'pc',state:'listening',code:'ABCD-1234',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
+  assert.equal(await page.locator('[data-pairing-direction]').innerText(),'Телефон → Компьютер');
+  assert.ok(await page.locator('[data-pairing-image]').isVisible());
+  await page.locator('[data-pairing-alternate]').click();
+ }
+ await usePhoneCode();
  const matrix = [
   "11111110100110011000101111111",
   "10000010110100001111101000001",
@@ -149,11 +156,13 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.evaluate(()=>window.testCamera.getVideoTracks()[0].readyState),'ended');
  await page.keyboard.press('Escape');
  await page.locator('#pairing-entry').click();
+ await usePhoneCode();
  await page.locator('[data-pairing-scan]').click();
  await page.locator('[data-pairing-close]').click();
  assert.equal(await page.evaluate(()=>window.testCamera.getVideoTracks()[0].readyState),'ended');
  await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.cameraOriginal});
  await page.locator('#pairing-entry').click();
+ await usePhoneCode();
  const code=page.locator('[data-pairing-code]');
  await code.fill('123');
  await page.locator('[data-pairing-connect]').click();
@@ -181,6 +190,7 @@ const server=http.createServer((req,res)=>{
  await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-tx',state:'listening',code:'RRXT-5351',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
  assert.equal(await page.locator('[data-pairing-short]').innerText(),'RRXT-5351');
  assert.ok(await page.locator('#pairing-modal img').isVisible());
+ assert.equal(await page.locator('[data-pairing-direction]').innerText(),'Компьютер → Телефон');
  await page.evaluate(()=>{
   testUI.pairing.event({type:'pairing',session:'session-tx',state:'verify',code:'123456'});
  });
@@ -213,6 +223,11 @@ const server=http.createServer((req,res)=>{
  await page.locator('#my-device').click();
  await page.locator('#profile-link-device').click();
  assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'pending');
+ await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'pc-tx',state:'listening',code:'RRXT-5351',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
+ await page.locator('[data-pairing-alternate]').click();
+ await code.fill('abcd1234');
+ await page.locator('[data-pairing-connect]').click();
+ assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{type:'pairing_send_by_code',code:'ABCD-1234'});
  await page.keyboard.press('Escape');
  await page.locator('#appearance-close').click();
  // Read receipts require a visible conversation. Delivery and read use distinct captions.
@@ -245,6 +260,20 @@ const server=http.createServer((req,res)=>{
    const el=document.getElementById(id);return el.scrollWidth<=el.clientWidth+1;
   })),name);
  }
+ // The online state and the selected mode have separate labels. Opening
+ // delivery measurements should request fresh data, even without a manual refresh.
+ assert.equal(await page.locator('#connection-route-state').getAttribute('data-state'),'online');
+ assert.equal(await page.locator('#transport-segment [aria-checked=true][tabindex="0"]').count(),1);
+ assert.ok(await page.locator('#network-mode').innerText());
+ assert.equal(await page.locator('#delivery-timings').isVisible(),false);
+ await page.locator('#network-metrics summary').click();
+ await page.waitForFunction(()=>window.sent.some(e=>e.type==='diagnostics'),null,{timeout:3000});
+ await page.evaluate(()=>testUI.handlers.diagnostics({report:{connection:{count:1,last_ms:28,p50_ms:28,p95_ms:28}}}));
+ assert.match(await page.locator('#delivery-timings').innerText(),/28 ms/);
+ await page.locator('#network-metrics summary').click();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await page.locator('#network-retry svg').evaluate(el=>getComputedStyle(el).animationName),'none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
  await page.setViewportSize({width:1440,height:1000});
  await page.locator('#appearance-close').click();
  await page.waitForFunction(()=>window.sent.some(x=>x.type==='send'&&x.body.includes('visible-test')),null,{timeout:3500});

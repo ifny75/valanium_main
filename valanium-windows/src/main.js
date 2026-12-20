@@ -282,7 +282,11 @@ function setConnection(kind, text) {
     }
   }
   const networkStatus = $("connection-route-state");
-  if (networkStatus) { networkStatus.textContent = text; networkStatus.dataset.state = kind; }
+  if (networkStatus) {
+    networkStatus.textContent = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+    networkStatus.dataset.state = kind;
+    $("network-retry").setAttribute("aria-busy", String(kind === "connecting"));
+  }
   if (kind === "offline" && was !== "offline") toast(trTemplate`Связь потеряна: ${text}`);
   // О возвращении говорим только тем, кто видел обрыв: при первом входе
   // «связь восстановлена» сообщало бы о том, чего не случалось.
@@ -2716,6 +2720,9 @@ function loadPreferences() {
 
 let preferences = loadPreferences();
 $("delivery-diagnostics").addEventListener("click",()=>submit({type:"diagnostics"}));
+$("network-metrics").addEventListener("toggle", event => {
+  if (event.currentTarget.open) $("delivery-diagnostics").click();
+});
 function displayWallpaperPhoto(blob) {
   const previous=wallpaperPhotoUrl;
   wallpaperPhotoUrl=blob?URL.createObjectURL(blob):"";
@@ -2807,6 +2814,7 @@ function applyPreferences() {
     button.style.setProperty("--swatch", button.dataset.color);
     button.classList.toggle("active", button.dataset.color.toLowerCase() === preferences.accent.toLowerCase());
   }
+  $("network-mode").textContent = preferences.transport === "onion" ? tr("Режим Tor") : tr("Режим Auto");
   for (const [selector, attribute, current] of [
     ["#transport-segment [data-transport]", "transport", preferences.transport],
     ["#divider-segment [data-dividers]", "dividers", preferences.dividers],
@@ -2820,6 +2828,7 @@ function applyPreferences() {
       button.classList.toggle("active", button.dataset[attribute] === current);
       if (attribute === "transport") {
         button.setAttribute("aria-checked", String(button.dataset.transport === current));
+        button.tabIndex = button.dataset.transport === current ? 0 : -1;
       }
     }
   }
@@ -3643,6 +3652,13 @@ for (const button of document.querySelectorAll("#settings-nav button[data-sectio
   button.addEventListener("click", () => openSettingsSection(button.dataset.section));
 }
 
+$("transport-segment").addEventListener("keydown", event => {
+  if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)) return;
+  event.preventDefault();
+  const next = event.currentTarget.querySelector('[aria-checked="false"]');
+  next?.focus();
+  next?.click();
+});
 for (const button of document.querySelectorAll("#transport-segment [data-transport]")) {
   button.addEventListener("click", () => {
     const mode = button.dataset.transport;
@@ -3721,7 +3737,11 @@ async function refreshOnionize() {
   const state = await invoke("onionize_status").catch(() => null);
   // Именно объект: сборка без этой команды ответит чем угодно, и трогать поля
   // у не-объекта значит показать карточку в выдуманном состоянии.
-  if (!state || typeof state !== "object") return;
+  if (!state || typeof state !== "object") {
+    $("onionize-note").textContent = tr("Состояние Tor недоступно");
+    for (const key of ["install","start","stop"]) $("onionize-" + key).classList.add("hidden");
+    return;
+  }
   const stoppedUnexpectedly = card.dataset.running === "true" && !state.running;
   card.dataset.running = String(state.running);
   if (stoppedUnexpectedly && preferences.transport === "onion")
@@ -3754,16 +3774,16 @@ async function refreshOnionize() {
     note.textContent = tr("Не удалось подготовить Tor");
     hint.textContent = onionizeError;
   } else if (onionizeWarming || onionizeStartup) {
-    note.textContent = tr("Строим цепь Tor заранее, чтобы Onion не заставлял ждать.");
+    note.textContent = tr("Подключаемся к сети Tor…");
     hint.textContent = tr("Первый раз это занимает около минуты. Приложением можно пользоваться.");
   } else if (state.running) {
-    note.textContent = tr("Tor работает внутри приложения. Onion ходит через него, ставить ничего не нужно.");
+    note.textContent = tr("Запущен");
     hint.textContent = trTemplate`Локальный вход: ${state.socks ?? "—"}`;
   } else if (state.installed) {
-    note.textContent = tr("Tor установлен, но выключен. Включите — и Onion заработает без Tor Browser.");
+    note.textContent = tr("Остановлен");
     hint.textContent = tr("Первый запуск строит цепь около минуты, дальше примерно десять секунд.");
   } else {
-    note.textContent = tr("Чтобы Onion работал без Tor Browser и Orbot, нужен небольшой отдельный файл. Он подписан тем же ключом, что и обновления, и проверяется до запуска.");
+    note.textContent = tr("Установите Tor, чтобы использовать этот маршрут.");
     hint.textContent = tr("Первый запуск строит цепь Tor примерно минуту — это нормально и происходит один раз.");
   }
 }
@@ -3913,6 +3933,7 @@ function openSettingsSection(name) {
   // Числа спрашиваем при открытии раздела: держать их свежими всё время —
   // значит опрашивать базу впустую.
   if (name === "data") submit({ type: "storage" });
+  if (name === "transport") void refreshOnionize();
 }
 
 // --- приватность ---------------------------------------------------------------
@@ -6140,7 +6161,7 @@ $("settings-search").addEventListener("input", () => {
       }, {presence:"онлайн online",typing:"печатает typing", read_receipts:"галочки прочитано доставка read delivered"}[rule.key]);
     }
   });
-  const selector = "h1,h2,h3,summary,.setting-block>b,.setting-row>span>b,.setting-range b,.profile-detail>span,.quick-links button,#profile-link-device";
+  const selector = "h1,h2,h3,summary,.net-row b,.setting-block>b,.setting-row>span>b,.setting-range b,.profile-detail>span,.quick-links button,#profile-link-device";
   for (const section of document.querySelectorAll(".settings-section")) {
     for (const title of section.querySelectorAll(selector)) {
       if (title.closest("[hidden]")) continue;

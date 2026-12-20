@@ -5157,7 +5157,7 @@ dependencies = [
 
 [[package]]
 name = "valanium-windows"
-version = "0.13.31"
+version = "0.13.32"
 dependencies = [
  "hex",
  "rand_core 0.6.4",

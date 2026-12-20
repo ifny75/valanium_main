@@ -249,7 +249,8 @@ body .onboarding-screen .link-art .messenger-mark {display:block!important;filte
   flex:none;min-height:44px;padding-left:44px;background:transparent;border:0;box-shadow:none;
   color:var(--ink);font:500 14px var(--desk-font);letter-spacing:-.2px;border-radius:14px
 }
-#settings-page #settings-nav>button .ui-icon {color:var(--hint);width:19px;height:19px;left:13px}
+#settings-page #settings-nav>button .ui-icon {position:absolute;top:50%;margin:-9.5px 0 0;color:var(--hint);width:19px;height:19px;left:13px}
+#settings-page #settings-nav>button[data-section] {position:relative;text-align:left}
 #settings-page #settings-nav>button.active[data-section] {background:var(--wash);color:var(--ink)}
 #settings-page #settings-nav>button.active .ui-icon {color:var(--tint)}
 #settings-page #settings-nav button:hover,#settings-page #appearance-close:hover {background:var(--hover)}
@@ -323,11 +324,62 @@ body .onboarding-screen .link-art .messenger-mark {display:block!important;filte
 #settings-page .privacy-rule .privacy-foot {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin:0;gap:10px;min-height:24px}
 #settings-page .privacy-rule .privacy-foot span {color:var(--hint);font:400 11px var(--desk-font)}
 #settings-page .privacy-foot .ghost-button {min-height:26px;height:auto;padding:4px 0;border:none;color:var(--tint);font-size:12px;background:none}
-#settings-page .pc-route-choice,#settings-page .pc-connection-state {border-radius:16px;background:var(--rail);border:1px solid var(--rule);box-shadow:none}
-#settings-page .pc-route-choice[aria-checked=true] {background:var(--wash);border-color:var(--tint)}
-#settings-page .pc-connection-state {margin-bottom:14px}
-#settings-page .pc-route-choice b {color:var(--ink);font:600 16px var(--desk-font)}
-#settings-page .pc-route-choice small {color:var(--hint)}
+/* Keep status, route selection and diagnostics aligned in every theme. */
+#settings-page .settings-section[data-section=transport]>h1 {margin-bottom:20px}
+#settings-page .net-row {
+  display:flex;align-items:center;gap:15px;text-align:left;width:100%;padding:17px 20px;
+  min-height:76px;color:var(--ink);font:500 14px var(--desk-font)
+}
+#settings-page button.net-row {border:none;background:none;border-radius:0;box-shadow:none}
+#settings-page .net-row+.net-row,#settings-page #onionize-card details {border-top:1px solid var(--rule)}
+#settings-page .net-row>:is(span,div) {flex:1;min-width:0;overflow-wrap:anywhere}
+#settings-page .net-row b {font-weight:600;font-size:15px}
+#settings-page .net-row small {display:block;margin:3px 0 0}
+#settings-page .net-row svg {width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#settings-page .net-row .net-symbol {width:38px;height:38px;box-sizing:border-box;padding:8px;background:var(--tile);color:var(--hint);border-radius:13px}
+#settings-page .net-status:has([data-state=online]) .net-symbol {background:#20bd811e;color:#36cb96}
+:root[data-theme=light] #settings-page .net-status:has([data-state=online]) .net-symbol {color:#08815a}
+#settings-page .net-status:has([data-state=offline]) .net-symbol {color:#e2746c;background:#e2746c1a}
+#settings-page .net-row .ghost-button {display:inline-flex;align-items:center;gap:8px;padding:8px 14px;height:auto;flex:none}
+#settings-page button.net-row:hover {background:var(--tile)}
+#settings-page button.net-row[aria-checked=true] {background:color-mix(in srgb,var(--wash) 55%,var(--rail))}
+#settings-page button.net-row[aria-checked=true] .net-symbol {background:var(--wash);color:var(--tint)}
+#settings-page button.net-row:focus-visible {outline:2px solid var(--tint);outline-offset:-3px}
+#settings-page .net-row i {display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;border:1.5px solid var(--hint)}
+#settings-page .net-row i::after {content:"";width:9px;height:5px;border:solid var(--accent-text);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg) scale(0)}
+#settings-page .net-row[aria-checked=true] i {background:var(--accent);border-color:var(--accent)}
+#settings-page .net-row[aria-checked=true] i::after {transform:translateY(-1px) rotate(-45deg) scale(1)}
+#settings-page #onionize-card summary {color:var(--ink);font-size:14px}
+#settings-page #onionize-card summary:hover {background:var(--tile)}
+#settings-page .net-info {padding:14px 20px;background:var(--canvas)}
+#settings-page .net-info :is(pre,p) {overflow-wrap:anywhere;white-space:pre-wrap;margin:0;color:var(--hint);font:400 12.5px/1.7 var(--desk-font)}
+#settings-page .net-info pre {font-family:Consolas,monospace}
+#settings-page .net-info button {margin-top:12px}
+#pairing-modal [data-pairing-direction] {align-self:center;background:var(--wash);color:var(--ink);padding:7px 15px;border-radius:24px;font:500 13px var(--desk-font)}
+#pairing-modal[data-stage=qr] {text-align:center}
+#pairing-modal img {width:min(305px,100%,40vh)}
+#pairing-modal .pair-qr {gap:5px}
+#pairing-modal button[data-pairing-alternate] {font-size:14px;color:var(--tint);background:var(--tile);height:40px}
+@media (max-height:680px) {
+  #pairing-modal[open] {gap:8px;max-height:96vh;padding:14px 20px}
+  #pairing-modal[data-stage=qr] [data-pairing-note] {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  body[data-motion=full] #settings-page :is(.net-row,.net-symbol,.net-row i,.ghost-button,#settings-nav button,.setting-segment button,.privacy-scopes button,#privacy-tabs button) {
+    transition:background-color .19s,color .18s,border-color .2s,transform .25s cubic-bezier(.2,.8,.2,1)
+  }
+  body[data-motion=full] #settings-page :is(.net-row i,.settings-fold summary)::after {transition:transform .28s cubic-bezier(.2,.85,.25,1)}
+  body[data-motion=full] #settings-page :is(button:not(.net-row),summary):active,
+  body[data-motion=full] #pairing-modal button:active {transform:scale(.975);transition:transform .08s}
+  body[data-motion=full] #settings-page button.net-row:active .net-symbol {transform:scale(.89);transition-duration:.08s}
+  body[data-motion=full] #settings-page #network-retry[aria-busy=true] svg {animation:net-spin 1.15s linear infinite}
+  body[data-motion=full] #settings-page :is(.net-info,.settings-section:not(.hidden)),
+  body[data-motion=full] #pairing-modal :is(.pair-qr,[data-pairing-check],form):not([hidden]) {animation:panel-reveal .27s cubic-bezier(.2,.82,.22,1)}
+  body[data-motion=full] #settings-page #settings-nav .ui-icon {transition:color .18s,scale .25s}
+  body[data-motion=full] #settings-page #settings-nav .active .ui-icon {scale:1.1}
+}
+@keyframes net-spin {to{transform:rotate(360deg)}}
+@keyframes panel-reveal {from{opacity:0;translate:0 5px}}
 @container(max-width:670px) {
   #settings-page .privacy-rule {display:flex;flex-direction:column;align-items:stretch;gap:8px}
   #settings-page .privacy-rule .privacy-scopes {align-self:stretch}
@@ -336,10 +388,14 @@ body .onboarding-screen .link-art .messenger-mark {display:block!important;filte
   #settings-page .setting-range span {grid-column:1/-1}
   #settings-page .settings-card .setting-range {grid-template-columns:minmax(0,1fr) 58px}
   #settings-page .profile-detail {flex-wrap:wrap;gap:10px}
-  #settings-page .pc-route-options {grid-template-columns:1fr}
+  #settings-page .net-row {padding:14px;gap:11px}
 }
 @media(max-height:680px) {
   #settings-page .settings-nav-head {height:60px}
+  #settings-page .settings-section[data-section=transport]>h1 {margin-bottom:13px}
+  #settings-page .settings-section[data-section=transport]>h2 {margin-top:15px}
+  #settings-page .settings-section[data-section=transport] .net-row {padding:10px 14px;min-height:62px}
+  #settings-page #onionize-card summary {padding:13px 15px}
   #settings-page #settings-nav>button[data-section] {height:38px;min-height:38px}
   #settings-page .ui-language-choice {padding-top:12px}
   #settings-page #settings-content .settings-section {padding-top:18px}

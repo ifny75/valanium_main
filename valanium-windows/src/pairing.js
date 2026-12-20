@@ -42,6 +42,7 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     if (next !== 'scan') stopCamera();
     modal.dataset.stage = next;
     label('state', message);
+    by('direction').textContent = tr(receiving ? 'Телефон → Компьютер' : 'Компьютер → Телефон');
     for (const el of modal.querySelectorAll('[data-stages]')) {
       el.hidden = !el.dataset.stages.split(' ').includes(next);
     }
@@ -53,21 +54,22 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
   }
   function failed() {
     if (!modal) return;
+    if (session) void send({type:'pairing_cancel'});
     session = '';
-    display('failed', 'Проверьте код и Wi-Fi на обоих устройствах. Если сеть блокирует поиск, используйте QR.');
+    display('failed', 'Соединение не установлено. Проверьте общую сеть Wi-Fi и попробуйте ввести код с телефона.');
   }
   async function command(payload) {
     if (await send(payload) === false) failed();
   }
-  function offer(reverse = false) {
+  function offer() {
     session = '';
     display('pending', 'Готовим QR…');
-    void command({type:reverse ? 'pairing_listen' : 'pairing_offer'});
+    void command({type:receiving ? 'pairing_listen' : 'pairing_offer'});
   }
   function connect(raw) {
     const value = raw.trim();
     const prefix = receiving ? 'valanium-pair:v2-offer:' : 'valanium-pair:v2:';
-    const short = receiving && /^[a-z]{4}-?[0-9]{4}$/i.test(value);
+    const short = /^[a-z]{4}-?[0-9]{4}$/i.test(value);
     if (!short && (!value.startsWith(prefix) || value.length > 2048)) {
       label('state', 'Проверьте код или QR на другом устройстве.');
       return;
@@ -75,7 +77,9 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     session = '';
     by('code').value = '';
     display('pending', 'Ищем устройство в этой сети…');
-    void command({type:'pairing_connect',qr:short ? value.toUpperCase() : value});
+    void command(short && !receiving
+      ? {type:'pairing_send_by_code',code:value.toUpperCase()}
+      : {type:'pairing_connect',qr:short ? value.toUpperCase() : value});
   }
   async function scan() {
     stopCamera();
@@ -123,14 +127,14 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     modal.setAttribute('aria-labelledby','pair-title');
     modal.innerHTML = [
       '<header><h2 id="pair-title" data-pairing-title></h2><button data-pairing-close></button></header>',
+      '<div data-pairing-direction></div>',
       '<p data-pairing-state role="status"></p>',
       '<div class="pair-qr" data-stages="qr"><img data-pairing-image><strong data-pairing-short></strong><small data-pairing-time></small></div>',
       '<video data-stages="scan" data-pairing-video muted playsinline></video>',
       '<form data-stages="join legacy"><input data-pairing-code autocomplete="off" spellcheck="false" maxlength="2048" placeholder="RRXT-5351"><button class="pair-primary" data-pairing-connect></button></form>',
       '<button class="pair-secondary" data-stages="join" data-pairing-scan></button>',
-      '<button class="pair-secondary" data-stages="scan legacy" data-pairing-back></button>',
-      '<button class="pair-link" data-stages="join" data-pairing-reverse></button>',
-      '<button class="pair-link" data-stages="qr" data-pairing-alternate></button>',
+      '<button class="pair-secondary" data-stages="scan legacy join" data-pairing-back></button>',
+      '<button class="pair-link" data-stages="qr failed" data-pairing-alternate></button>',
       '<strong data-stages="verify" data-pairing-check></strong>',
       '<input data-stages="verify" data-pairing-password type="password" autocomplete="off">',
       '<button data-stages="verify" data-pairing-confirm class="pair-primary"></button>',
@@ -143,8 +147,7 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     label('scan','Сканировать QR камерой');
     label('back','Назад');
     label('connect','Подключить по коду');
-    label('reverse','Показать QR для старой версии');
-    label('alternate', receiving ? 'Ввести код или отсканировать QR' : 'Ввести полный код из старой версии');
+    label('alternate', 'Ввести код с телефона');
     label('confirm','Код совпадает — подключить');
     label('again','Повторить');
     label('note','Оба устройства должны быть в одной сети Wi-Fi. Оставьте окна открытыми до конца переноса.');
@@ -152,29 +155,26 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     by('password').setAttribute('aria-label',by('password').placeholder);
     by('image').alt = tr('QR подключения устройства');
     by('code').setAttribute('aria-label',tr('Код подключения'));
-    if (!receiving) by('code').placeholder = tr('Код сопряжения с другого устройства');
     const begin = () => {
       by('code').value = '';
-      if (receiving) {
-        display('join','На устройстве с аккаунтом откройте «Подключить устройство». Введите код или отсканируйте QR.');
-        by('code').focus();
-      } else offer();
+      offer();
+    };
+    const manual = () => {
+      session = '';
+      void send({type:'pairing_cancel'});
+      display(receiving ? 'join' : 'legacy','На телефоне нажмите «Показать QR и код на телефоне» и введите код сюда.');
+      by('code').focus();
     };
     by('code').oninput = e => {
       const input = e.target;
-      if (receiving && /^[a-z]{0,4}-?[0-9]{0,4}$/i.test(input.value))
+      if (/^[a-z]{0,4}-?[0-9]{0,4}$/i.test(input.value))
         input.value = input.value.toUpperCase().replace(/^([A-Z]{4})([0-9])/, '$1-$2');
     };
     modal.querySelector('form').onsubmit = e => { e.preventDefault(); connect(by('code').value); };
     by('scan').onclick = scan;
-    by('reverse').onclick = () => offer(true);
-    by('alternate').onclick = () => {
-      void send({type:'pairing_cancel'});
-      session = '';
-      if (receiving) begin();
-      else { display('legacy','Вставьте полный код подключения с нового устройства.'); by('code').focus(); }
-    };
-    by('back').onclick = by('again').onclick = begin;
+    by('alternate').onclick = manual;
+    by('back').onclick = () => stage === 'scan' ? manual() : begin();
+    by('again').onclick = begin;
     by('close').onclick = stop;
     by('confirm').onclick = async () => {
       const id = session, password = by('password').value || null;
@@ -215,14 +215,21 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     if (!modal) return;
     if (e.state === 'listening' && stage === 'pending') {
       session = e.session;
-      display('qr', receiving ? 'Отсканируйте QR на устройстве с аккаунтом.'
-        : e.code ? 'На новом устройстве отсканируйте QR или введите код.' : 'Отсканируйте этот QR на новом устройстве.');
+      display('qr', receiving
+        ? 'На телефоне откройте профиль → «Подключить устройство». Отсканируйте QR и выберите перенос на компьютер.'
+        : 'На телефоне выберите «Войти по QR или коду». Отсканируйте QR и выберите перенос на телефон.');
       by('image').src = 'data:image/svg+xml;base64,' + btoa(e.qr_svg);
       by('short').textContent = e.code || '';
+      by('short').hidden = !e.code;
       const until = Date.now()+180000;
       const tick = () => {
         const left = Math.ceil((until-Date.now())/1000);
-        if (left <= 0) { failed(); return; }
+        if (left <= 0) {
+          void send({type:'pairing_cancel'});
+          session = '';
+          display('failed','Срок действия QR истёк. Создайте новый код.');
+          return;
+        }
         by('time').textContent = tr('Осталось')+' '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
       };
       clock = setInterval(tick,1000);tick();
