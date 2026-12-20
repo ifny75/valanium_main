@@ -92,12 +92,77 @@ const server=http.createServer((req,res)=>{
  const again=await page.locator('#editor-canvas').boundingBox();
  await page.mouse.move(again.x+40,again.y+40);await page.mouse.down();
  await page.keyboard.press('Escape');await page.mouse.move(again.x+60,again.y+60);await page.mouse.up();
- // Receiver publishes a QR, but confirmation still requires an explicit click.
+ // The empty PC reads a real QR from a synthetic video track, then releases the camera.
  await page.evaluate(()=>{testUI.pairing.stop();testUI.state.device='';testUI.showScreen('screen-entry');testUI.pairing.start(false);});
  await page.locator('#pairing-entry').click();
- assert.ok(await page.evaluate(()=>window.sent.some(x=>x.type==='pairing_listen')));
- await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-rx',state:'listening',qr:'valanium-pair:v2:test',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="white"/></svg>'}));
- assert.equal(await page.locator('#pairing-modal img').isVisible(),true);
+ assert.ok(!await page.evaluate(()=>window.sent.some(x=>x.type==='pairing_listen')));
+ const matrix = [
+  "11111110100110011000101111111",
+  "10000010110100001111101000001",
+  "10111010101110011010001011101",
+  "10111010001110001100001011101",
+  "10111010111010111111001011101",
+  "10000010001100011010101000001",
+  "11111110101010101010101111111",
+  "00000000000011011001000000000",
+  "10011111111111001101010010111",
+  "00110100101001001011010110100",
+  "01110011101011010110110011100",
+  "01000100011101000101100101001",
+  "00010110101001010001111101000",
+  "10111000011011111110011110001",
+  "01001011110101010001010111101",
+  "11000001110000011001000011111",
+  "00101111001010111000100100010",
+  "10010001101011110111110010100",
+  "11000111101000010101001110101",
+  "11010100000010101000001010101",
+  "11100011100111111100111110101",
+  "00000000110010110000100011110",
+  "11111110101010110011101011100",
+  "10000010100010100111100011000",
+  "10111010101101110001111111011",
+  "10111010111011011010100100001",
+  "10111010010101010010100110011",
+  "10000010011001100000001110101",
+  "11111110111000100010111000000"
+];
+ await page.evaluate(matrix=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=(matrix.length+8)*12;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='black';
+  matrix.forEach((row,y)=>[...row].forEach((value,x)=>{if(value==='1')ctx.fillRect((4+x)*12,(4+y)*12,12,12)}));
+  window.videoSource=canvas;
+  window.cameraOriginal=navigator.mediaDevices.getUserMedia;
+  navigator.mediaDevices.getUserMedia=async()=>{
+   const stream=window.testCamera=canvas.captureStream(10);
+   const timer=setInterval(()=>{
+    if (!stream.active) {clearInterval(timer);return}
+    ctx.fillStyle='white';ctx.fillRect(0,0,2,2);
+   },50);
+   return stream;
+  };
+ },matrix);
+ await page.locator('[data-pairing-scan]').click();
+ await page.waitForFunction(()=>window.sent.some(x=>x.type==='pairing_connect'&&x.qr==='valanium-pair:v2-offer:camera-test'));
+ assert.equal(await page.evaluate(()=>window.testCamera.getVideoTracks()[0].readyState),'ended');
+ await page.keyboard.press('Escape');
+ await page.locator('#pairing-entry').click();
+ await page.locator('[data-pairing-scan]').click();
+ await page.locator('[data-pairing-close]').click();
+ assert.equal(await page.evaluate(()=>window.testCamera.getVideoTracks()[0].readyState),'ended');
+ await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.cameraOriginal});
+ await page.locator('#pairing-entry').click();
+ const code=page.locator('[data-pairing-code]');
+ await code.fill('123');
+ await page.locator('[data-pairing-connect]').click();
+ assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'join');
+ await code.fill('rrxt5351');
+ assert.equal(await code.inputValue(),'RRXT-5351');
+ await page.locator('[data-pairing-connect]').click();
+ assert.deepEqual(await page.evaluate(()=>window.sent.filter(x=>x.type==='pairing_connect').at(-1)),{type:'pairing_connect',qr:'RRXT-5351'});
+ await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-rx',state:'connecting'}));
  await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-rx',state:'verify',code:'123456'}));
  assert.equal(await page.locator('#pairing-modal [data-pairing-confirm]').isVisible(),true);
  assert.equal(await page.evaluate(()=>window.sent.filter(x=>x.type==='pairing_confirm').length),0);
@@ -112,10 +177,11 @@ const server=http.createServer((req,res)=>{
  });
  assert.equal(await page.locator('#pairing-offer').count(),1);
  await page.locator('#pairing-offer button').first().click();
- await page.locator('#pairing-modal textarea').fill('valanium-pair:v2:test');
- await page.locator('#pairing-modal button').filter({hasText:'Подключить по коду'}).click();
+ assert.ok(await page.evaluate(()=>window.sent.some(x=>x.type==='pairing_offer')));
+ await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-tx',state:'listening',code:'RRXT-5351',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
+ assert.equal(await page.locator('[data-pairing-short]').innerText(),'RRXT-5351');
+ assert.ok(await page.locator('#pairing-modal img').isVisible());
  await page.evaluate(()=>{
-  testUI.pairing.event({type:'pairing',session:'session-tx',state:'connecting'});
   testUI.pairing.event({type:'pairing',session:'session-tx',state:'verify',code:'123456'});
  });
  await page.locator('#pairing-modal [data-pairing-confirm]').click();
@@ -131,6 +197,24 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#pairing-modal').count(),1);
  await page.locator('#pairing-modal button').filter({hasText:'Закрыть'}).click();
  assert.equal(await page.locator('#pairing-modal').count(),0);
+ // The dock filters group rows out of calls. Clicking a contact must ask first.
+ await page.evaluate(()=>{
+  testUI.state.conversations.set('a'.repeat(64),{conversation:'call-contact',updatedAt:Date.now()});
+  testUI.renderConversations();
+ });
+ await page.locator('#desk-calls').click();
+ assert.equal(await page.locator('#conversations .conversation-button').count(),1);
+ await page.locator('#conversations .conversation-button').click();
+ assert.ok(await page.locator('[data-no]').isVisible());
+ await page.locator('[data-no]').click();
+ assert.equal(await page.evaluate(()=>window.sent.filter(x=>x.type==='call_start').length),0);
+ await page.locator('#desk-chats').click();
+ assert.equal(await page.locator('#desk-chats').getAttribute('aria-pressed'),'true');
+ await page.locator('#my-device').click();
+ await page.locator('#profile-link-device').click();
+ assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'pending');
+ await page.keyboard.press('Escape');
+ await page.locator('#appearance-close').click();
  // Actual browser microphone + AudioWorklet capture, explicit accept and mute.
  await page.evaluate(()=>{
   window.microphoneRequests=0;window.callStreams=[];
@@ -144,15 +228,15 @@ const server=http.createServer((req,res)=>{
  await page.evaluate(()=>testUI.handlers.call_status({call_id:'1'.repeat(32),peer_device:'a'.repeat(64),status:'connecting'}));
  await page.waitForFunction(()=>window.sent.filter(x=>x.type==='call_audio').length>=3);
  assert.equal(await page.evaluate(()=>window.sent.find(x=>x.type==='call_audio').data.length),2560);
- await page.locator('#call-panel button').filter({hasText:'Выключить микрофон'}).click();
+ await page.locator('#call-panel').getByRole('button',{name:'Выключить микрофон',exact:true}).click();
  const mutedCount=await page.evaluate(()=>window.sent.filter(x=>x.type==='call_audio').length);await page.waitForTimeout(250);
  assert.equal(await page.evaluate(()=>window.sent.filter(x=>x.type==='call_audio').length),mutedCount);
- await page.locator('#call-panel button').filter({hasText:'Завершить'}).click();
+ await page.locator('#call-panel').getByRole('button',{name:'Завершить',exact:true}).click();
  assert.equal(await page.evaluate(()=>window.callStreams.every(stream=>stream.getTracks().every(track=>track.readyState==='ended'))),true);
  const micRequests=await page.evaluate(()=>window.microphoneRequests);
  await page.evaluate(()=>testUI.handlers.call_status({call_id:'2'.repeat(32),peer_device:'a'.repeat(64),status:'incoming'}));
  assert.equal(await page.evaluate(()=>window.microphoneRequests),micRequests);
- await page.locator('#call-panel button').filter({hasText:'Принять',exact:true}).click();
+ await page.locator('#call-panel').getByRole('button',{name:'Принять',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(x=>x.type==='call_accept'&&x.call_id==='2'.repeat(32)));
  await page.evaluate(()=>testUI.handlers.call_status({call_id:'2'.repeat(32),peer_device:'a'.repeat(64),status:'ended'}));
  assert.equal(await page.evaluate(()=>window.callStreams.every(stream=>stream.getTracks().every(track=>track.readyState==='ended'))),true);

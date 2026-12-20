@@ -1,0 +1,211 @@
+/* Desktop uses the same shapes and type scale as the mobile client. */
+:root {
+  --desk-font:"Inter UI","Segoe UI",sans-serif;
+  --canvas:#09090b; --rail:#101012; --tile:#1c1c20; --hover:#27272c;
+  --ink:#fafafa; --hint:#a2a2ac; --rule:#ffffff16;
+  --wash:color-mix(in srgb,var(--accent) 18%,var(--rail));
+  --tint:color-mix(in srgb,var(--accent) 68%,var(--ink));
+}
+:root[data-theme="light"] {
+  --canvas:white; --rail:#fafafc; --tile:#f1f1f4; --hover:#e8e8ed;
+  --ink:#191920; --hint:#64646f; --rule:#14142218;
+  --wash:color-mix(in srgb,var(--accent) 10%,var(--rail));
+}
+:root[data-theme="black"] { --canvas:black; --rail:#060607; --tile:#171719 }
+body .titlebar {background:var(--rail);border-bottom:1px solid var(--rule);box-shadow:none}
+body #window-title {font:500 12px var(--desk-font);color:var(--hint);letter-spacing:0}
+body .titlebar-logo {background:var(--ink)}
+:root body #screen-main.app-shell {
+  --m-bg:var(--canvas);--m-sidebar:var(--rail);--m-panel:var(--tile);--m-raised:var(--hover);
+  --m-text-strong:var(--ink);--m-text:var(--ink);--m-muted:var(--hint);--m-faint:var(--hint);--m-line:var(--rule);
+  --gutter:max(24px, (100% - 900px) / 2);
+  grid-template-columns:clamp(245px,var(--sidebar-width),38%) minmax(0,1fr)!important;
+  color:var(--ink)
+}
+#screen-main svg,#profile-link-device svg {width:20px;height:20px;flex:none}
+#screen-main .sidebar {border-right:1px solid var(--rule);container-type:inline-size}
+#screen-main .sidebar-top {padding:0 18px 10px}
+#screen-main .brand-row {height:74px;gap:4px}
+#screen-main .brand {gap:8px}
+#screen-main .brand-logo {width:34px;height:44px}
+#screen-main .brand-logo .messenger-mark {background-color:var(--ink);width:45px;height:54px}
+#screen-main .brand-copy {display:flex;align-items:center;gap:8px;flex-direction:row}
+#screen-main .brand-copy strong {font:600 22px var(--desk-font);letter-spacing:-.7px}
+#screen-main .brand-copy span {font:500 10px var(--desk-font);display:flex;align-items:center;gap:3px;color:var(--hint)}
+#screen-main .brand-copy svg {width:12px;height:12px}
+#screen-main .brand-actions .icon-button {background:var(--tile);border-radius:50%;width:34px;height:34px}
+#screen-main .brand-actions .icon-button:hover {background:var(--hover)}
+#screen-main .brand-actions .ui-icon {width:19px;height:19px}
+#screen-main .brand-actions .icon-plus {scale:.68}
+#screen-main #form-omni {background:var(--tile);box-shadow:none;border:1px solid var(--rule);border-radius:30px;height:40px;padding:0 13px;gap:9px}
+#screen-main #form-omni:focus-within {border-color:var(--tint)}
+#screen-main #form-omni svg {color:var(--hint);width:17px}
+#screen-main #omni {font:400 13px var(--desk-font)}
+#screen-main #section-tabs {margin:0 18px 8px;padding:0;background:transparent;height:32px;gap:8px}
+#screen-main #section-tabs button {font:500 13px var(--desk-font);color:var(--hint);background:transparent;padding:0 10px;border-radius:20px;height:30px}
+#screen-main #section-tabs button.active {background:var(--hover);color:var(--ink)}
+#screen-main #section-tabs .ui-icon {display:none}
+#screen-main .conversation-list {padding:0 10px 12px;overscroll-behavior:contain}
+#screen-main .conversation-list li {margin:0 0 2px}
+#screen-main .conversation-list li .conversation-button {
+  position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) auto;
+  gap:11px;padding:10px;min-height:66px;background:transparent!important;
+  border-radius:16px;box-shadow:none;transition:background .16s
+}
+#screen-main .conversation-list li .conversation-button:hover {background:var(--tile)!important}
+#screen-main #conversations li.active .conversation-button {background:var(--wash)!important}
+#screen-main .conversation-copy b {font:600 15px/1.3 var(--desk-font);letter-spacing:-.2px;overflow:hidden;white-space:nowrap}
+#screen-main .conversation-copy>span {font:400 13px/1.35 var(--desk-font);margin-top:3px;color:var(--hint)}
+#conversations time {font:400 11px var(--desk-font);align-self:start;margin-top:5px;color:var(--hint)}
+#screen-main #conversations .badge {position:absolute;right:10px;bottom:10px;border-radius:30px;background:var(--accent);color:var(--accent-text);min-width:18px;height:18px;font:500 11px/18px var(--desk-font);padding:0 5px}
+#screen-main #conversations .conversation-button:has(.badge) {padding-right:34px}
+#screen-main #conversations .conversation-button:has(.badge) time {margin-right:-24px}
+#screen-main .sidebar-bottom {
+  display:grid;grid-template-columns:repeat(3,1fr);margin:8px 16px 16px;padding:4px;
+  background:var(--tile);border:1px solid var(--rule);border-radius:40px;box-shadow:0 6px 20px #0001
+}
+#screen-main .sidebar-bottom button {
+  position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  border:0;border-radius:34px;background:transparent!important;box-shadow:none;min-height:0;
+  padding:0;height:54px;min-width:0;font:500 11px/1.1 var(--desk-font);color:var(--hint);transition:background .2s,color .2s
+}
+#screen-main .sidebar-bottom button[aria-pressed=true], #screen-main .sidebar-bottom button:hover {background:var(--hover)!important;color:var(--ink)}
+#screen-main .sidebar-bottom button[aria-pressed=true] svg {color:var(--tint)}
+#screen-main .sidebar-bottom svg {width:23px;height:23px}
+#screen-main #my-device>span,#screen-main #my-device::after,#screen-main #my-device::before {display:none}
+#desk-unread {position:absolute;top:3px;left:57%;background:#ff4d5e;color:white;font:600 10px/16px var(--desk-font);padding:0 4px;min-width:16px;border-radius:20px}
+@container(max-width:305px){
+  #screen-main .brand-copy span {display:none}
+  #screen-main .brand-copy strong {font-size:19px}
+  #screen-main .sidebar-top {padding-inline:10px}
+  #screen-main .sidebar-bottom {margin-inline:8px}
+  #screen-main .conversation-list li .conversation-button {gap:7px;padding-left:4px}
+}
+#screen-main .chat-panel {grid-template-rows:74px auto auto minmax(0,1fr) minmax(80px,max-content)}
+#screen-main #chat-header {height:74px;margin:0;padding:0 24px;box-shadow:none;border-radius:0;border-bottom:1px solid var(--rule);background:var(--canvas)}
+#screen-main #peer-open {gap:12px;min-width:0}
+#screen-main #peer-avatar {width:42px;height:42px}
+#screen-main #peer-device {font:600 16px/1.3 var(--desk-font);letter-spacing:-.3px}
+#screen-main #peer-state {font:400 12px/1.35 var(--desk-font);color:var(--hint);margin-top:2px}
+#screen-main .header-actions {gap:5px}
+#screen-main #chat-header .header-actions button {color:var(--ink);border:0;border-radius:24px;background:var(--tile);min-width:36px;height:36px}
+#screen-main #chat-header .header-actions button:hover {background:var(--hover)}
+#screen-main #chat-header .ui-icon {width:20px;height:20px}
+#screen-main #messages {
+  clip-path:none;grid-row:4;gap:10px;padding:20px var(--gutter) 8px;
+  overscroll-behavior:contain;scroll-behavior:auto
+}
+#screen-main #messages li:is(.in,.out) {
+  display:flex;flex-direction:column;position:relative;flex:none;min-height:0;
+  margin:0;padding:9px 14px 6px;width:fit-content;max-width:min(var(--message-width),670px);
+  border:0;box-shadow:none;border-radius:var(--bubble-radius);
+  background:var(--tile);color:var(--ink)
+}
+#screen-main #messages li.in {align-self:flex-start}
+#screen-main #messages li.out {align-self:flex-end;background:var(--accent);color:var(--accent-text)}
+#screen-main #messages .message-avatar {display:none}
+#screen-main #messages .body {font-size:var(--message-font-size);font-weight:400;line-height:1.4;letter-spacing:0;color:inherit}
+#screen-main #messages .message-image {border-radius:calc(var(--bubble-radius) * .75);margin:0 auto 6px;max-width:100%;width:min(380px,38vw)}
+#screen-main #messages li:has(.message-image) {padding:5px 5px 7px}
+#screen-main #messages .message-meta {display:flex;align-self:flex-end;align-items:center;gap:4px;margin-top:2px}
+#screen-main #messages .message-meta,#screen-main #messages .message-meta>* {color:inherit;font:400 10px/1.2 var(--desk-font)}
+#screen-main #messages .message-meta {opacity:.78}
+#screen-main #messages li:has(.message-image) .message-meta {margin-right:8px}
+#screen-main #form-send {padding:10px var(--gutter) 16px;grid-row:5}
+#screen-main #form-send .composer {background:var(--tile);border:1px solid var(--rule);min-height:54px;border-radius:28px;padding:5px 7px 5px 12px;box-shadow:none;grid-template-columns:32px 32px minmax(0,1fr) 34px 38px}
+#screen-main #form-send .composer:focus-within {border-color:color-mix(in srgb,var(--accent) 60%,var(--rule))}
+#screen-main #send {width:38px;height:38px;background:var(--accent);color:var(--accent-text);box-shadow:none}
+#screen-main #send svg {width:23px;height:23px}
+#screen-main #form-send .attach-button {color:var(--hint)}
+#screen-main #form-send .attach-button:hover {color:var(--ink)}
+/* Profile, preferences and account linking */
+#settings-page {background:var(--canvas);color:var(--ink)}
+#settings-page .settings-body {background:none}
+#settings-page .settings-nav,#settings-page .settings-card,#settings-page .profile-settings-head {
+  background:var(--rail);border-color:var(--rule);box-shadow:none
+}
+#settings-page .settings-nav-head strong,#settings-page h1,#settings-page h2,#settings-page h3,
+#settings-page .settings-nav-head b,body .modal-card h2 {font-family:var(--desk-font);font-weight:600;letter-spacing:-.03em}
+#settings-page .settings-section h1 {font-size:28px;line-height:1.28;padding:0}
+#settings-page .settings-section h1::before,#settings-page .settings-section[data-section=profile] .settings-sub {display:none}
+#settings-page .profile-settings-head {padding:22px;gap:18px}
+#settings-page #avatar-upload {width:74px;height:74px;border-radius:50%;border:0;background-color:var(--wash);box-shadow:none}
+#settings-page .profile-settings-head h3 {font-size:18px}
+#settings-page .profile-detail,#settings-page .setting-block {padding:15px 22px}
+#settings-page .settings-card small,#settings-page .profile-settings-head p {font:400 12.5px/1.5 var(--desk-font);color:var(--hint)}
+#settings-page #settings-nav button.active {background:var(--wash);border-color:transparent;color:var(--ink)}
+#settings-page #settings-nav button.active .ui-icon {color:var(--tint)}
+#profile-link-device {display:flex;align-items:center;gap:12px;padding:16px 20px;width:100%;margin:16px 0;background:var(--wash);color:var(--ink);border-radius:18px;font:500 15px var(--desk-font)}
+#profile-link-device span {margin-left:auto;color:var(--tint);font-size:13px}
+#profile-link-device:hover {background:var(--hover)}
+body .onboarding-screen .onboarding-copy :is(h1,h2,p,b,button,span) {font-family:var(--desk-font)!important}
+body .onboarding-screen .onboarding-copy h1 {font-size:clamp(28px,3vw,42px);letter-spacing:-.045em;line-height:1.15}
+#screen-entry #entry-lead {font:400 15px/1.5 var(--desk-font);color:var(--hint);max-width:380px}
+#screen-entry .entry-actions {display:flex;flex-direction:column-reverse;gap:15px;width:100%;margin-top:12px}
+#screen-entry .entry-actions button {color:var(--hint);font-size:14px;min-height:26px;text-align:center}
+#screen-entry #pairing-entry,#screen-entry #entry-submit {min-height:50px;width:100%;padding:12px;border-radius:25px;font:600 16px var(--desk-font);box-shadow:none}
+#screen-entry #pairing-entry {background:var(--tile);color:var(--ink);border:1px solid var(--rule)}
+#screen-entry #pairing-entry:hover {background:var(--hover)}
+#screen-entry #open-recover:hover {color:var(--ink)}
+body .onboarding-screen .onboarding-art {
+  position:relative;overflow:hidden;isolation:isolate;
+  background:radial-gradient(ellipse at 55% 52%,color-mix(in srgb,var(--accent) 42%,var(--canvas)),var(--canvas) 72%)!important
+}
+body .onboarding-screen .onboarding-art::before,body .onboarding-screen .onboarding-art::after {display:none!important}
+.link-art {
+  width:58%;aspect-ratio:1;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  display:grid;place-items:center;border:1px solid var(--rule);border-radius:50%;
+  box-shadow:0 0 0 4vw #ffffff04,0 0 0 8vw #ffffff04,0 0 0 12vw #ffffff04
+}
+.link-art .messenger-mark {width:60%;height:72%;background:var(--ink)}
+.link-art>div {position:absolute;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 40px #0003}
+.art-secure {right:3%;top:0;width:26%;aspect-ratio:1;background:var(--tile);color:var(--ink);border:1px solid var(--rule);border-radius:50%;transform:rotate(12deg)}
+.art-secure svg {width:50%}
+.art-message {bottom:6%;left:-6%;width:36%;height:23%;background:var(--accent);border-radius:60px 60px 60px 9px;transform:rotate(-10deg);gap:7%}
+.art-message i {width:10%;aspect-ratio:1;background:var(--accent-text);border-radius:50%}
+#pairing-modal {
+  position:fixed;inset:0;margin:auto;max-height:92vh;width:min(410px,94vw);padding:24px;
+  color:var(--ink);border:1px solid var(--rule);background:var(--rail);box-shadow:0 24px 80px #0005;
+  border-radius:26px;font:400 14px/1.5 var(--desk-font);overflow:auto
+}
+#pairing-modal[open],#pairing-modal form,.pair-qr {display:flex;flex-direction:column;gap:12px}
+#pairing-modal [hidden] {display:none!important}
+#pairing-modal::backdrop {background:#08080b90;backdrop-filter:blur(12px)}
+#pairing-modal header {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pairing-modal h2 {font:600 21px/1.25 var(--desk-font);letter-spacing:-.5px;margin:0}
+#pairing-modal p,#pairing-modal small {color:var(--hint);margin:0}
+#pairing-modal small {font-size:12px;text-align:center}
+#pairing-modal video,#pairing-modal img {align-self:center;width:min(255px,100%);aspect-ratio:1;background:white;border-radius:16px;object-fit:cover}
+#pairing-modal img {object-fit:contain;padding:7px;image-rendering:pixelated}
+#pairing-modal strong,#pairing-modal [data-pairing-code] {font:600 23px/1.4 Consolas,monospace;text-align:center;letter-spacing:1px}
+#pairing-modal input {border:1px solid var(--rule);border-radius:14px;color:var(--ink);background:var(--tile);padding:13px;width:100%}
+#pairing-modal button {border-radius:25px;font:500 14px var(--desk-font);height:44px;background:var(--tile);color:var(--ink);flex:none}
+#pairing-modal button.pair-primary {background:var(--accent);color:var(--accent-text)}
+#pairing-modal header button,#pairing-modal button.pair-link {font-size:12px;height:32px;color:var(--hint);background:transparent}
+#pairing-modal button:hover {filter:brightness(1.13);text-decoration:underline}
+#pairing-modal input:focus {outline:2px solid var(--accent)}
+@keyframes dock-pop {0%{transform:scale(.8)}55%{transform:scale(1.13) rotate(-6deg)}100%{transform:none}}
+@keyframes pair-in {from{opacity:0;transform:translateY(12px) scale(.98)}}
+@media (prefers-reduced-motion:no-preference) {
+  body[data-motion=full] .sidebar-bottom button[aria-pressed=true] svg,
+  body[data-motion=full] .sidebar-bottom #my-device:hover svg {animation:dock-pop .32s ease-out}
+  body[data-motion=full] #pairing-modal[open] {animation:pair-in .22s ease-out}
+}
+
+#screen-main #messages .delivery::after {content:none}
+#screen-main #messages .delivery:not(.seen) {opacity:.72}
+#screen-main #messages .delivery.seen {font-weight:600;letter-spacing:-1px}
+#screen-main #messages li:has(.message-image) .body {padding-inline:7px}
+#screen-main #messages .message-image {margin-inline:-7px;max-width:calc(100% + 14px)}
+#screen-main #my-device,#pairing-modal button,#profile-link-device {border:0!important;box-shadow:none}
+body .onboarding-screen .link-art .messenger-mark {display:block!important;filter:none;background-color:var(--ink);height:64%;width:58%}
+#screen-entry #open-recover {align-self:center;text-align:center;color:var(--hint)}
+#screen-language .language-brand strong {font-family:var(--desk-font);letter-spacing:-.05em}
+#pairing-welcome {position:absolute;z-index:4;right:26px;top:24px;padding:13px 20px;font:500 14px var(--desk-font);background:var(--tile);color:var(--ink);border:1px solid var(--rule);border-radius:24px}
+#pairing-welcome:hover {background:var(--hover)}
+
+#screen-language .language-brand span {font:500 14px var(--desk-font);color:var(--hint);letter-spacing:.03em}
+#screen-language .language-choice button {font-family:var(--desk-font)}
+#screen-entry .entry-actions #open-recover {width:100%;text-align:center;justify-content:center}
+#screen-main #form-send .composer {background:var(--tile)}
+:root[data-theme=light] #screen-main .chat-panel {background-color:var(--canvas)}

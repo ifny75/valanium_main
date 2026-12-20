@@ -914,7 +914,7 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                allow_microphone(&window);
+                configure_media_permissions(&window);
             }
             install_tray(app)?;
             // При автозапуске окно не показываем: человек включал компьютер,
@@ -989,20 +989,12 @@ fn main() {
         });
 }
 
-/// Разрешает WebView2 микрофон и запрещает всё остальное.
-///
-/// Без этого голосовые не записываются вовсе: WebView2 по умолчанию отклоняет
-/// `getUserMedia`, и запрос возвращается с `NotAllowedError`, ничего не
-/// спросив у человека.
-///
-/// Разрешение выдаётся молча, потому что спрашивать здесь нечего: микрофон
-/// открывается только на время записи и только после нажатия кнопки — она и
-/// есть согласие. Всё прочее — камера, геопозиция, уведомления, буфер обмена —
-/// отклоняется явно: страница в этом окне одна, своя, и просить остальное ей
-/// незачем.
-fn allow_microphone(window: &tauri::WebviewWindow) {
+/// Keep the WebView2 permission prompt for user-initiated QR scanning.
+/// Microphone access is used by the explicit voice and call controls.
+fn configure_media_permissions(window: &tauri::WebviewWindow) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW,
         COREWEBVIEW2_PERMISSION_STATE_DENY,
     };
     use webview2_com::PermissionRequestedEventHandler;
@@ -1015,6 +1007,9 @@ fn allow_microphone(window: &tauri::WebviewWindow) {
             let Some(args) = args else { return Ok(()) };
             let mut kind = Default::default();
             args.PermissionKind(&mut kind)?;
+            if kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA {
+                return Ok(()); // WebView2 asks for consent.
+            }
             args.SetState(if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
                 COREWEBVIEW2_PERMISSION_STATE_ALLOW
             } else {

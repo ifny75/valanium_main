@@ -7,6 +7,7 @@
     <title>Valanium</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="registration-privacy.css" />
+    <link rel="stylesheet" href="desktop.css" />
   </head>
   <body>
     <!--
@@ -103,7 +104,12 @@
         </div>
       </div>
       </div>
-      <div class="onboarding-art" aria-hidden="true"><canvas class="onboarding-shader"></canvas><img src="assets/svg/spy.svg" alt="" /></div>
+      <div class="onboarding-art" aria-hidden="true">
+        <div class="link-art"><i class="messenger-mark"></i>
+          <div class="art-message"><i></i><i></i><i></i></div>
+          <div class="art-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg></div>
+        </div>
+      </div>
       <div id="backup-secret" class="hidden">
         <ol id="backup-words" class="backup-words"></ol>
         <div class="setting-actions">
@@ -129,6 +135,7 @@
           <div class="language-choice" aria-label="Choose language">
             <button type="button" data-language="en">Eng</button><i>/</i><button type="button" data-language="ru">Ru</button>
           </div>
+          <button id="pairing-welcome" type="button">Войти по QR или коду</button>
           <button class="landing-scroll-hint" type="button" aria-label="Прокрутить вниз"><span>scroll</span><i>↓</i></button>
         </section>
 
@@ -163,7 +170,12 @@
           <button class="route-option active" type="button" data-transport="onion"><img src="assets/onboarding/route-tor.png" alt="" /><i class="route-flow"><b></b><b></b><b></b></i><span><b>Tor</b><small id="route-tor-text">Максимальная сетевая приватность</small></span></button>
         </div>
       </div>
-      <div class="onboarding-art" aria-hidden="true"><canvas id="route-shader" class="onboarding-shader"></canvas><img src="assets/svg/spy.svg" alt="" /></div>
+      <div class="onboarding-art" aria-hidden="true">
+        <div class="link-art"><i class="messenger-mark"></i>
+          <div class="art-message"><i></i><i></i><i></i></div>
+          <div class="art-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg></div>
+        </div>
+      </div>
       <button id="route-back" class="onboarding-prev" type="button">← <span id="route-back-label">Назад</span></button>
       <button id="route-next" class="onboarding-next" type="button"><span id="route-next-label">Продолжить</span><b>→</b></button>
     </section>
@@ -181,12 +193,17 @@
           <button class="ghost-button" type="button" id="entry-install-tor">Подготовить Tor</button>
           <button class="onboarding-submit" type="submit" id="entry-submit">Зарегистрироваться</button>
         </form>
-        <div class="entry-actions"><button id="open-recover" type="button">Восстановить по 24 словам</button><button id="pairing-entry" type="button">Подключить аккаунт с телефона по QR и Wi-Fi</button></div>
-        <label class="pairing-discovery"><input type="checkbox" data-pairing-discovery checked /> Находить устройства в локальной сети</label>
+        <div class="entry-actions"><button id="open-recover" type="button">Восстановить по 24 словам</button><button id="pairing-entry" type="button">Войти по QR или коду</button></div>
+
 
         <p id="entry-error" class="form-error" role="alert"></p>
       </div>
-      <div class="onboarding-art" aria-hidden="true"><canvas class="onboarding-shader"></canvas><img src="assets/svg/spy.svg" alt="" /></div>
+      <div class="onboarding-art" aria-hidden="true">
+        <div class="link-art"><i class="messenger-mark"></i>
+          <div class="art-message"><i></i><i></i><i></i></div>
+          <div class="art-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg></div>
+        </div>
+      </div>
       <button id="entry-back" class="onboarding-prev" type="button">← <span id="entry-back-label">Назад</span></button>
     </section>
 
@@ -206,7 +223,12 @@
         <button id="recover-back" class="onboarding-back" type="button">← <span>Назад к регистрации</span></button>
         <p id="recover-error" class="form-error" role="alert"></p>
       </div>
-      <div class="onboarding-art" aria-hidden="true"><canvas class="onboarding-shader"></canvas><img src="assets/svg/spy.svg" alt="" /></div>
+      <div class="onboarding-art" aria-hidden="true">
+        <div class="link-art"><i class="messenger-mark"></i>
+          <div class="art-message"><i></i><i></i><i></i></div>
+          <div class="art-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg></div>
+        </div>
+      </div>
     </section>
 
     <section id="screen-main" class="screen app-shell hidden">
@@ -215,7 +237,7 @@
           <div class="brand-row">
             <div class="brand">
               <div class="brand-logo"><i  class="messenger-mark" aria-hidden="true"></i></div>
-              <div class="brand-copy"><strong>Valanium</strong><span>public beta</span></div>
+              <div class="brand-copy"><strong>Valanium</strong><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></svg>E2EE</span></div>
             </div>
             <div class="brand-actions">
               <button id="new-group" class="icon-button" type="button" title="Новая группа или канал" aria-label="Новая группа или канал"><span class="ui-icon icon-plus"></span></button>
@@ -223,8 +245,8 @@
             </div>
           </div>
           <form id="form-omni" class="omni-field">
-            <span class="ui-icon icon-search"></span>
-            <input id="omni" type="text" placeholder="Поиск, @юзернейм, код OBS-… или адрес" autocomplete="off" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></svg>
+            <input id="omni" type="text" placeholder="Поиск или код OBS-…" autocomplete="off" />
             <button id="omni-go" class="icon-button solid hidden" type="submit" title="Начать диалог" aria-label="Начать диалог"><span class="ui-icon icon-pencil"></span></button>
           </form>
         </div>
@@ -238,7 +260,9 @@
         <ul id="conversations" class="conversation-list"></ul>
         <ul id="requests" class="conversation-list hidden"></ul>
         <div class="sidebar-bottom">
-          <button id="my-device" class="profile-row" type="button" title="Открыть профиль">
+          <button type="button" id="desk-chats" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 10a7.5 7.5 0 0 1-7.5 7.5 9 9 0 0 1-3.1-.6L2 18l1.2-4.1A7.5 7.5 0 1 1 17 10Z"/><path d="M10 20a7 7 0 0 0 7.4.7l4.3 1-1.1-4a7 7 0 0 0-1.1-8.1"/><path d="M7 10h.1m2.4 0h.1m2.4 0h.1"/></svg>Чаты<span id="desk-unread" hidden></span></button>
+          <button type="button" id="desk-calls" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.8c1-.6 2-.4 2.6.6l2 3.6c.5.9.4 1.7-.3 2.4L8 10.7a12 12 0 0 0 5.4 5.4l1.3-1.3c.7-.7 1.5-.8 2.4-.3l3.6 2c1 .6 1.2 1.6.6 2.6-1.8 3-4.7 3.4-8.7 1.5a21 21 0 0 1-9.2-9.2C1.5 7.4 2 4.6 5 2.8Z"/></svg>Звонки</button>
+          <button id="my-device" class="profile-row" type="button" title="Открыть профиль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.8 21c.4-4.6 3.3-7 8.2-7s7.8 2.4 8.2 7Z"/></svg>Профиль
             <span class="profile-avatar">ME</span>
             <span class="profile-copy"><b>Мой профиль</b><small id="my-chat-code">после обновления сервера</small></span>
             <span class="owner-dot">local</span>
@@ -255,9 +279,9 @@
           <div class="header-actions">
             <button id="invite-to-group" class="ghost-button hidden" type="button">Позвать</button>
             <button id="leave-group" class="ghost-button hidden" type="button">Забыть</button>
-            <button id="open-search" class="ghost-button" type="button" title="Искать в переписке"><span class="ui-icon icon-search"></span></button>
+            <button id="open-search" class="ghost-button" type="button" title="Искать в переписке"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></svg></button>
             <button id="verify" class="ghost-button" type="button" disabled><span class="ui-icon icon-fingerprint"></span><span>Сверить</span></button>
-            <button id="call-button" class="ghost-button call-button" type="button" title="Звонки · первый этап" aria-label="Позвонить"><span class="ui-icon icon-phone"></span></button>
+            <button id="call-button" class="ghost-button call-button" type="button" title="Звонки · первый этап" aria-label="Позвонить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.8c1-.6 2-.4 2.6.6l2 3.6c.5.9.4 1.7-.3 2.4L8 10.7a12 12 0 0 0 5.4 5.4l1.3-1.3c.7-.7 1.5-.8 2.4-.3l3.6 2c1 .6 1.2 1.6.6 2.6-1.8 3-4.7 3.4-8.7 1.5a21 21 0 0 1-9.2-9.2C1.5 7.4 2 4.6 5 2.8Z"/></svg></button>
           </div>
         </header>
 
@@ -285,7 +309,7 @@
           <i id="jump-badge" class="jump-badge hidden"></i>
         </button>
         <div id="chat-search" class="chat-search hidden">
-          <span class="ui-icon icon-search"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></svg>
           <input id="chat-search-input" type="text" placeholder="Искать в этой переписке" autocomplete="off" spellcheck="false" />
           <output id="chat-search-count">—</output>
           <button id="chat-search-prev" class="icon-button" type="button" title="Раньше">↑</button>
@@ -311,7 +335,7 @@
               <button id="recording-stop" class="ghost-button" type="button">Отправить</button>
             </div>
             <button id="record-voice" class="attach-button" type="button" disabled title="Голосовое сообщение" aria-label="Записать голосовое"><span class="ui-icon icon-microphone"></span></button>
-            <button id="send" class="send-button" type="submit" disabled title="Отправить" aria-label="Отправить"><span class="ui-icon icon-check"></span></button>
+            <button id="send" class="send-button" type="submit" disabled title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
           </div>
         </form>
       </main>
@@ -341,10 +365,11 @@
           <section class="settings-section" data-section="profile">
             <h1>Мой профиль</h1>
             <p class="settings-sub">Что о вас знают собеседники и чем вы подтверждаете, что это вы.</p>
-<section class="profile-settings settings-card">
+            <button type="button" class="link-device-row" id="profile-link-device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4m-7 3h2m5-6v.1M21 21v.1"/></svg>Подключить устройство<span>QR  ›</span></button>
+          <section class="profile-settings settings-card">
           <div class="profile-settings-head">
             <button id="avatar-upload" class="profile-avatar-large" type="button" aria-label="Загрузить аватар"><span id="profile-avatar-text">ME</span></button>
-            <div><h3>Мой профиль</h3><p>Аватар и публичные данные профиля. Пока доступ к аватару ограничен, ключ получают только выбранные вами люди, а на сервере хранится зашифрованный блок.</p></div>
+            <div><h3>Мой профиль</h3><p>Нажмите на фото, чтобы изменить аватар. Видимость настраивается в разделе «Приватность».</p></div>
             <input id="avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
           </div>
 
@@ -463,7 +488,7 @@
         <div class="settings-card">
           <div class="setting-block"><b>Тема</b><small>Общий фон приложения</small><div class="setting-segment" id="theme-segment"><button data-theme="dark" type="button">Фиолетовая</button><button data-theme="black" type="button">Чёрная</button><button data-theme="light" type="button">Светлая</button></div></div>
           <div class="setting-block"><b>Акцентный цвет</b><small>Сообщения и активные элементы</small><div class="settings-colors">
-            <button data-color="#7b2cff" data-text="#ffffff" type="button" aria-label="Фиолетовый"></button><button data-color="#f4f4f4" data-text="#080808" type="button" aria-label="Белый"></button><button data-color="#70a8ff" data-text="#07101d" type="button" aria-label="Синий"></button><button data-color="#67d4a3" data-text="#07140e" type="button" aria-label="Зелёный"></button><button data-color="#ed8674" data-text="#1b0906" type="button" aria-label="Коралловый"></button><input id="custom-accent" type="color" value="#7b2cff" aria-label="Свой цвет" />
+            <button data-color="#485fff" data-text="#ffffff" type="button" aria-label="Индиго"></button><button data-color="#7b2cff" data-text="#ffffff" type="button" aria-label="Фиолетовый"></button><button data-color="#f4f4f4" data-text="#080808" type="button" aria-label="Белый"></button><button data-color="#70a8ff" data-text="#07101d" type="button" aria-label="Синий"></button><button data-color="#67d4a3" data-text="#07140e" type="button" aria-label="Зелёный"></button><button data-color="#ed8674" data-text="#1b0906" type="button" aria-label="Коралловый"></button><input id="custom-accent" type="color" value="#7b2cff" aria-label="Свой цвет" />
           </div></div>
         </div>
 
@@ -627,8 +652,8 @@
               </div>
               <div class="setting-block">
                 <b>Подключение телефона и ПК</b>
-                <p>QR и локальный Wi-Fi. Переносятся чаты с содержимым. Оба устройства продолжат работать с отдельными ключами.</p>
-                <button id="pairing-settings" class="ghost-button" type="button">Подключить устройство по QR и Wi-Fi</button>
+                <p>Подключите оба устройства к одной сети Wi-Fi. Перенесутся аккаунт, контакты и история чатов. У каждого устройства останется свой ключ.</p>
+                <button id="pairing-settings" class="ghost-button" type="button">Подключить устройство</button>
                 <label class="pairing-discovery"><input type="checkbox" data-pairing-discovery checked /> Находить устройства в локальной сети</label>
               </div>
               <div class="setting-block">
@@ -767,6 +792,7 @@
       <button id="undo-button" type="button">Отменить</button>
     </div>
     <footer id="log" class="toast" role="status"></footer>
+    <script src="assets/vendor/jsqr/jsQR.js"></script>
     <script type="module" src="main.js"></script>
   </body>
 </html>

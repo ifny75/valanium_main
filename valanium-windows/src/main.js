@@ -144,7 +144,7 @@ function applyRead(ids) {
     document.querySelectorAll(`[data-message-id="${CSS.escape(id)}"]`).forEach((node) => {
       node.classList.add("read");
       const status = node.querySelector(".delivery");
-      if (status) status.textContent = tr("✓✓ прочитано");
+      if (status) paintDelivery(status, null, true);
     });
   }
 }
@@ -231,7 +231,7 @@ function showDesktopNotification({ title, text, device = null, avatarOf = null }
       // Карточка — строка беседы, вынесенная на рабочий стол, поэтому берёт
       // оформление из тех же настроек, что и список бесед.
       theme: preferences?.theme ?? "dark",
-      accent: preferences?.accent ?? "#7b2cff",
+      accent: preferences?.accent ?? "#485fff",
       radius: preferences?.radius ?? 13,
       squareAvatars: preferences?.squareAvatars ?? false,
     },
@@ -500,139 +500,6 @@ for (const option of document.querySelectorAll(".route-option")) {
   });
 }
 
-function initOnboardingShader(canvas) {
-  const gl = canvas?.getContext("webgl", { alpha: false, antialias: false })
-    || canvas?.getContext("experimental-webgl", { alpha: false, antialias: false });
-  if (!gl) {
-    canvas?.classList.add("shader-unavailable");
-    return;
-  }
-
-  const vertexSource = `
-    attribute vec2 a_position;
-    void main() { gl_Position = vec4(a_position, 0.0, 1.0); }
-  `;
-  const fragmentSource = `
-    precision highp float;
-    uniform vec2 u_resolution;
-    uniform float u_time;
-    uniform vec3 u_accent;
-
-    float hash(vec2 p) {
-      p = fract(p * vec2(123.34, 456.21));
-      p += dot(p, p + 45.32);
-      return fract(p.x * p.y);
-    }
-    float noise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      float a = hash(i), b = hash(i + vec2(1.0, 0.0));
-      float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
-    }
-    float fbm(vec2 p) {
-      float v = 0.0, a = 0.5;
-      for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.05; a *= 0.5; }
-      return v;
-    }
-    float ribbon(vec2 p, float yOffset, float freq, float amp, float speed, float widthBase, float phase) {
-      float centerY = yOffset + sin(p.x * freq + u_time * speed + phase) * amp
-        + fbm(vec2(p.x * 1.3 + u_time * speed * 0.5, phase)) * amp * 0.35;
-      float width = widthBase + 0.02 * sin(p.x * 3.0 + u_time * 0.4 + phase);
-      float d = abs(p.y - centerY);
-      return smoothstep(width, width * 0.15, d) + smoothstep(width * 3.0, 0.0, d) * 0.3;
-    }
-    void main() {
-      vec2 uv = gl_FragCoord.xy / u_resolution.xy;
-      vec2 p = uv;
-      float aspect = u_resolution.x / u_resolution.y;
-      p.x *= aspect;
-      float t = u_time * 0.06;
-      vec2 flowUv = p * 1.4 + vec2(t * 0.5, -t * 0.3);
-      float clouds = fbm(flowUv + fbm(flowUv * 1.6 + t));
-      float glow = smoothstep(1.6, 0.0, length((p - vec2(aspect * 1.15, -0.2)) * vec2(1.0, 1.1)));
-      float vertical = smoothstep(1.05, -0.35, uv.y);
-      float lum = clamp(vertical * 0.5 + glow * 0.45 + clouds * 0.3, 0.0, 1.3);
-      vec3 colDark = u_accent * 0.025;
-      vec3 colMid = u_accent * 0.48;
-      vec3 colHot = mix(u_accent, vec3(1.0), 0.28);
-      vec3 color = mix(colDark, colMid, smoothstep(0.0, 0.75, lum));
-      color = mix(color, colHot, smoothstep(0.75, 1.2, lum));
-      float r1 = ribbon(p, 0.62, 1.4, 0.10, 0.35, 0.030, 0.0);
-      float r2 = ribbon(p, 0.45, 1.1, 0.14, -0.28, 0.022, 2.1);
-      color += mix(u_accent, vec3(1.0), 0.55) * r1 * 0.9 + u_accent * r2 * 0.9;
-      color += (hash(gl_FragCoord.xy) - 0.5) * 0.055;
-      float vig = smoothstep(1.2, 0.3, length(uv - 0.5) * 1.3);
-      color *= mix(0.82, 1.0, vig);
-      gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
-    }
-  `;
-
-  function compile(type, source) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      console.error(gl.getShaderInfoLog(shader));
-      gl.deleteShader(shader);
-      return null;
-    }
-    return shader;
-  }
-
-  const vertex = compile(gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
-  if (!vertex || !fragment) return;
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
-  gl.useProgram(program);
-
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, "a_position");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const resolution = gl.getUniformLocation(program, "u_resolution");
-  const time = gl.getUniformLocation(program, "u_time");
-  const accent = gl.getUniformLocation(program, "u_accent");
-  const started = performance.now();
-
-  function accentRgb() {
-    let value = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#7b2cff";
-    if (/^#[0-9a-f]{3}$/i.test(value)) value = `#${value.slice(1).split("").map((part) => part + part).join("")}`;
-    if (!/^#[0-9a-f]{6}$/i.test(value)) value = "#7b2cff";
-    return [1, 3, 5].map((start) => Number.parseInt(value.slice(start, start + 2), 16) / 255);
-  }
-
-  function render(now) {
-    if (canvas.closest(".screen")?.classList.contains("hidden")) {
-      requestAnimationFrame(render);
-      return;
-    }
-    const bounds = canvas.getBoundingClientRect();
-    const density = Math.min(window.devicePixelRatio || 1, 1.5);
-    const width = Math.max(1, Math.round(bounds.width * density));
-    const height = Math.max(1, Math.round(bounds.height * density));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-      gl.viewport(0, 0, width, height);
-    }
-    const color = accentRgb();
-    gl.uniform2f(resolution, width, height);
-    gl.uniform1f(time, (now - started) / 1000);
-    gl.uniform3f(accent, color[0], color[1], color[2]);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    requestAnimationFrame(render);
-  }
-  requestAnimationFrame(render);
-}
-
-document.querySelectorAll(".onboarding-shader").forEach(initOnboardingShader);
 $("route-next").addEventListener("click", () => {
   preferences.transport = chosenTransport;
   savePreferences();
@@ -1139,7 +1006,21 @@ $("messages").addEventListener("click", event => {
   toggleBulkSelection("messages", node.dataset.messageId);
 }, true);
 
+function appendRecency(button, entry) {
+  const ms = recency(entry);
+  if (!ms) return;
+  const date = new Date(ms);
+  if (Number.isNaN(date.valueOf())) return;
+  const time = document.createElement("time");
+  time.dateTime = date.toISOString();
+  time.textContent = date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString(getLocale(), {hour:"2-digit", minute:"2-digit", hour12:preferences.clock === "12"})
+    : date.toLocaleDateString(getLocale(), {day:"numeric", month:"short"});
+  button.append(time);
+}
+
 function renderConversations() {
+  const calls = $("desk-calls").getAttribute("aria-pressed") === "true";
   const list = $("conversations");
   // Адрес и код в поле — это не запрос к списку: список не фильтруем.
   const raw = $("omni").value.trim();
@@ -1167,6 +1048,7 @@ function renderConversations() {
     Number(pins.has(b[0])) - Number(pins.has(a[0])) || recency(b[1]) - recency(a[1]));
 
   for (const [id, group] of groupsByRecency) {
+    if (calls) break;
     const searchable = `${group.title} ${group.kind}`.toLowerCase();
     if (query && !searchable.includes(query)) continue;
     visible += 1;
@@ -1201,6 +1083,7 @@ function renderConversations() {
     preview.textContent = group.preview || (count > 0 ? trTemplate`участников: ${count}` : tr("пока только вы"));
     copy.append(name, preview);
     button.append(avatar, copy);
+    appendRecency(button, group);
 
     if (group.unread > 0) {
       const badge = document.createElement("span");
@@ -1228,12 +1111,13 @@ function renderConversations() {
   }
 
   for (const [peer, entry] of chatsByRecency) {
+    if (calls && (!/^[a-f0-9]{64}$/.test(peer) || peer === state.device)) continue;
     const profile = profileFor(peer);
-    const searchable = `${peer} ${profile?.handle ?? ""} ${profile?.chat_code ?? ""}`.toLowerCase();
+    const searchable = `${displayName(peer)} ${peer} ${profile?.handle ?? ""} ${profile?.chat_code ?? ""}`.toLowerCase();
     if (query && !searchable.includes(query)) continue;
     visible += 1;
     const item = document.createElement("li");
-    item.classList.toggle("active", peer === state.current);
+    item.classList.toggle("active", !calls && peer === state.current);
     item.dataset.peer = peer;
     item.classList.toggle("bulk-selected", bulkSelection.kind === "chats" && bulkSelection.ids.has(peer));
 
@@ -1258,8 +1142,12 @@ function renderConversations() {
     preview.textContent = entry.preview || (entry.conversation ? tr("Сообщений пока нет") : tr("Новое устройство"));
     copy.append(name, preview);
     button.append(avatar, copy);
+    if (calls) {
+      preview.textContent = tr("Позвонить");
+      button.append($("desk-calls").querySelector("svg").cloneNode(true));
+    } else appendRecency(button, entry);
 
-    if (entry.unread > 0) {
+    if (!calls && entry.unread > 0) {
       const badge = document.createElement("span");
       badge.className = "badge";
       badge.textContent = String(entry.unread);
@@ -1267,6 +1155,10 @@ function renderConversations() {
     }
     button.addEventListener("click", () => {
       if (bulkSelection.kind === "chats") { toggleBulkSelection("chats", peer); return; }
+      if (calls) {
+        confirmAction(tr("Позвонить") + "?", displayName(peer), () => void audioCalls.start(peer));
+        return;
+      }
       // См. пояснение выше: уже открытый чат не переоткрываем.
       if (state.current === peer) return;
       selectConversation(peer);
@@ -1507,6 +1399,14 @@ $("composer").addEventListener("keydown", (event) => {
  * Узел хранится вместе с сообщением в кэше и переиспользуется при возврате в
  * чат: заново разбирать base64 фотографии на каждое переключение незачем.
  */
+function paintDelivery(label, value, read) {
+  label.title = deliveryLabel(value, read);
+  label.setAttribute("aria-label", label.title);
+  const mark = read ? "✓✓" : {accepted:"✓", delivered:"✓✓", queued:"◷", sending:"…"}[value];
+  label.textContent = mark ?? label.title;
+  label.classList.toggle("seen", read);
+}
+
 function deliveryLabel(value, read = false) {
   if (read) return tr("✓✓ прочитано");
   return ({ queued: tr("в очереди · ожидает Tor"), sending: tr("анонимная отправка…"),
@@ -1576,7 +1476,7 @@ function buildMessage({ outgoing, body, created_at, delivery: evidence }, peer, 
     const saved = evidence;
     const key = `${deliveryConversation ?? ""}:${content.id}`;
     if (saved !== undefined) state.deliveryStates.set(key, saved ?? "unknown");
-    delivery.textContent = deliveryLabel(state.deliveryStates.get(key), state.readIds.has(content.id));
+    paintDelivery(delivery, state.deliveryStates.get(key), state.readIds.has(content.id));
     meta.appendChild(delivery);
   }
   item.appendChild(meta);
@@ -2016,6 +1916,7 @@ const handlers = {
     $("delivery-timings").textContent=Object.entries(event.report||{}).filter(([key,value])=>labels[key]&&value?.count).map(([key,v])=>`${labels[key]}: ${v.last_ms} ms · p50 ${v.p50_ms} · p95 ${v.p95_ms}`).join("\n")||tr("Замеров пока нет");
   },
   status(event) {
+    if (!event.has_identity) state.device = "";
     pairing?.start(event.has_identity);
     if (!event.has_identity) {
       showScreen(localStorage.getItem(ONBOARDING_COMPLETE) === "1" ? "screen-entry" : "screen-language");
@@ -2024,6 +1925,7 @@ const handlers = {
       return;
     }
 
+    localStorage.setItem(ONBOARDING_COMPLETE, "1");
     state.device = event.device;
     state.identity = event.identity;
     $("profile-identity").textContent = short(event.identity);
@@ -2258,7 +2160,7 @@ const handlers = {
     for (const node of nodes) {
       if (node.dataset.messageId !== event.id || node.dataset.deliveryConversation !== event.conversation) continue;
       const label = node.querySelector(".delivery");
-      if (label) label.textContent = deliveryLabel(event.state, state.readIds.has(event.id));
+      if (label) paintDelivery(label, event.state, state.readIds.has(event.id));
     }
   },
 
@@ -2582,6 +2484,7 @@ function entryError(event) {
 
 $("anomaly").addEventListener("click", () => $("anomaly").classList.add("hidden"));
 $("my-device").addEventListener("click", () => {
+  openSettingsSection("profile");
   settingsPage.classList.remove("hidden");
   syncWindowTitle();
 });
@@ -2702,13 +2605,13 @@ const settingsPage = $("settings-page");
 const preferenceDefaults = {
   transport: "onion",
   theme: "dark",
-  accent: "#7b2cff",
+  accent: "#485fff",
   accentText: "#ffffff",
-  fontSize: 15,
+  fontSize: 14,
   scale: 100,
   autoScale: true,
-  radius: 13,
-  bubbleRadius: 13,
+  radius: 18,
+  bubbleRadius: 20,
   messageWidth: 72,
   blur: 24,
   panelOpacity: 82,
@@ -2718,7 +2621,7 @@ const preferenceDefaults = {
   wallpaper: "none",
   wallpaperIntensity: 45,
   uiFont: "inter",
-  sidebarWidth: 310,
+  sidebarWidth: 340,
   tails: false,
   motion: "full",
   clock: "24",
@@ -2924,6 +2827,8 @@ function syncUnread() {
   for (const group of state.groups.values()) total += group.unread ?? 0;
   if (total === syncUnread.last) return;
   syncUnread.last = total;
+  $("desk-unread").hidden = !total;
+  $("desk-unread").textContent = total > 99 ? "99+" : String(total);
   invoke("set_unread", { count: total }).catch(() => {});
 }
 
@@ -3196,6 +3101,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 audioCalls = createCalls({send:submit,tr,nameOf:displayName,paintAvatar:applyAvatar,notify:showDesktopNotification,ringEnabled:()=>Boolean(preferences.notificationSound)});
+$("profile-link-device").addEventListener("click", () => $("pairing-settings").click());
 pairing = createPairing({ send: submit, invoke, tr, hasIdentity: () => Boolean(state.device) });
 listen("valanium:pairing-foreground", ({ payload }) => {
   if (!payload) pairing.stop();
@@ -4959,7 +4865,16 @@ function requestCard(device, entry) {
 }
 
 /** Переключает раздел списка. */
+$("desk-calls").onclick = () => openTab("calls");
+$("desk-chats").onclick = () => openTab("chats");
+
 function openTab(list) {
+  const calls = list === "calls";
+  clearBulkSelection();
+  $("desk-calls").setAttribute("aria-pressed", String(calls));
+  $("desk-chats").setAttribute("aria-pressed", String(!calls));
+  $("section-tabs").classList.toggle("hidden", calls);
+  renderConversations();
   const order = ["chats", "requests"];
   const active = document.querySelector("#section-tabs button.active")?.dataset.list ?? "chats";
   const sidebar = document.querySelector("#screen-main .sidebar");
@@ -4971,7 +4886,7 @@ function openTab(list) {
     other.classList.toggle("active", chosen);
     other.setAttribute("aria-selected", String(chosen));
   }
-  $("conversations").classList.toggle("hidden", list !== "chats");
+  $("conversations").classList.toggle("hidden", list === "requests");
   $("requests").classList.toggle("hidden", list !== "requests");
 }
 
