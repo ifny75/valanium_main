@@ -26,6 +26,8 @@ use tokio::{
 use zeroize::{Zeroize, Zeroizing};
 
 mod short_code;
+mod relay;
+use crate::client::NetworkStream;
 
 const PREFIX: &str = "valanium-pair:v2:";
 /// Shown by the device that already has the account; a new device scans it and receives.
@@ -179,7 +181,7 @@ fn invitation(raw: &str, prefix: &str) -> Result<Invitation> {
     Ok(value)
 }
 fn interfaces() -> Vec<if_addrs::Ifv4Addr> {
-    if_addrs::get_if_addrs()
+    let mut lan: Vec<_> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .filter_map(|interface| {
@@ -200,8 +202,13 @@ fn interfaces() -> Vec<if_addrs::Ifv4Addr> {
                 _ => None,
             }
         })
-        .take(8)
-        .collect()
+        .collect();
+    // Disconnected Windows adapters often own link-local addresses. Do not let
+    // them fill the invitation before a routable Wi-Fi address is considered.
+    lan.sort_by_key(|a| (a.ip.is_link_local(), a.ip));
+    lan.dedup_by_key(|a| a.ip);
+    lan.truncate(8);
+    lan
 }
 fn local_peer(ip: Ipv4Addr) -> bool {
     #[cfg(test)]
@@ -225,7 +232,7 @@ fn handshake(id: &str, psk: &[u8], initiator: bool) -> Result<snow::HandshakeSta
     }
     .map_err(|_| bad())
 }
-async fn write_frame(stream: &mut TcpStream, data: &[u8]) -> Result<()> {
+async fn write_frame(stream: &mut impl NetworkStream, data: &[u8]) -> Result<()> {
     if data.len() > MAX_FRAME {
         return Err(bad());
     }
@@ -239,7 +246,7 @@ async fn write_frame(stream: &mut TcpStream, data: &[u8]) -> Result<()> {
     .map_err(io_error)?
     .map_err(io_error)
 }
-async fn read_frame(stream: &mut TcpStream) -> Result<Zeroizing<Vec<u8>>> {
+async fn read_frame(stream: &mut impl NetworkStream) -> Result<Zeroizing<Vec<u8>>> {
     timeout(IO_TIMEOUT, async {
         let len = stream.read_u32().await.map_err(io_error)? as usize;
         if !(16..=MAX_FRAME).contains(&len) {
@@ -253,7 +260,7 @@ async fn read_frame(stream: &mut TcpStream) -> Result<Zeroizing<Vec<u8>>> {
     .map_err(io_error)?
 }
 async fn send(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     noise: &mut snow::TransportState,
     plain: &[u8],
 ) -> Result<()> {
@@ -262,7 +269,7 @@ async fn send(
     write_frame(stream, &out[..len]).await
 }
 async fn receive(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     noise: &mut snow::TransportState,
 ) -> Result<Zeroizing<Vec<u8>>> {
     let wire = read_frame(stream).await?;
@@ -272,7 +279,7 @@ async fn receive(
     Ok(plain)
 }
 async fn exchange(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     invitation: &Invitation,
     initiator: bool,
 ) -> Result<(snow::TransportState, String)> {
@@ -281,7 +288,7 @@ async fn exchange(
 }
 
 async fn exchange_key(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     id: &str,
     psk: &[u8],
     initiator: bool,
@@ -458,7 +465,7 @@ async fn connect_peer(invite: &Invitation) -> Result<(TcpStream, snow::Transport
 }
 /// The destination side: generates its own device key and installs the account atomically.
 async fn receive_account(
-    mut stream: TcpStream,
+    mut stream: impl NetworkStream,
     mut noise: snow::TransportState,
     code: String,
     session: String,
@@ -529,7 +536,7 @@ async fn receive_account(
 }
 /// The source side: streams the confirmed export and waits for durable installation.
 async fn send_account(
-    mut stream: TcpStream,
+    mut stream: impl NetworkStream,
     mut noise: snow::TransportState,
     code: String,
     session: String,
@@ -650,7 +657,7 @@ async fn joiner(
     receive_account(stream, noise, code, invite.id.clone(), control, commands, sink).await
 }
 async fn send_payload(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     noise: &mut snow::TransportState,
     payload: &[u8],
 ) -> Result<()> {
@@ -664,7 +671,7 @@ async fn send_payload(
     Ok(())
 }
 async fn receive_payload(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     noise: &mut snow::TransportState,
 ) -> Result<Zeroizing<Vec<u8>>> {
     let header = receive(stream, noise).await?;
@@ -685,7 +692,7 @@ async fn receive_payload(
 }
 
 async fn receive_confirmation(
-    stream: &mut TcpStream,
+    stream: &mut impl NetworkStream,
     noise: &mut snow::TransportState,
 ) -> Result<()> {
     let wire = timeout(LIFETIME, read_frame_without_timeout(stream))
@@ -698,7 +705,7 @@ async fn receive_confirmation(
     }
     Ok(())
 }
-async fn read_frame_without_timeout(stream: &mut TcpStream) -> Result<Vec<u8>> {
+async fn read_frame_without_timeout(stream: &mut impl NetworkStream) -> Result<Vec<u8>> {
     let len = stream.read_u32().await.map_err(io_error)? as usize;
     if !(16..=MAX_FRAME).contains(&len) {
         return Err(bad());
@@ -798,6 +805,7 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
         command,
         Command::PairingListen
             | Command::PairingOffer
+            | Command::PairingOnline { .. }
             | Command::PairingConnect { .. }
             | Command::PairingSendByCode { .. }
             | Command::PairingConfirm { .. }
@@ -862,6 +870,37 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                         .ok_or_else(bad)?
                         .send(Some(payload))
                         .map_err(|_| bad())?;
+                }
+                Command::PairingOnline { sending, onion, qr } => {
+                    let sending = *sending;
+                    if store.has_credentials()? != sending {
+                        return Err(if sending { CoreError::NoCredentials }
+                            else { CoreError::Rejected("identity_exists".into()) });
+                    }
+                    let (invite, host) = relay::parse_or_create(sending, qr.as_deref())?;
+                    manager.active = None;
+                    if !sending { store.clear_link_stage(None)?; }
+                    let id = invite.id.clone();
+                    let session = id.clone();
+                    let routes = crate::client::routes_for(
+                        if *onion { "valanium://onion" } else { "valanium://auto" }, store);
+                    let (control, confirmed) = oneshot::channel();
+                    let callback = Arc::clone(sink);
+                    let tx = COMMANDS.with(Clone::clone);
+                    let task = tokio::spawn(async move {
+                        let _cleanup = (!sending).then(|| StageCleanup { session: session.clone(), commands: tx.clone() });
+                        let flow = relay::run(routes, invite, host, sending, confirmed, tx, Arc::clone(&callback));
+                        if timeout(TRANSFER, flow).await.map_or(true, |r| r.is_err()) {
+                            emit(&callback, &session, "failed", "relay", "");
+                        }
+                    });
+                    CANCELLATION.with(|cancel| cancel.register(&task, false));
+                    manager.active = Some(Active {
+                        id: id.clone(), sending,
+                        epoch: CANCELLATION.with(|cancel| cancel.epoch.load(std::sync::atomic::Ordering::Acquire)),
+                        control: Some(control), task,
+                    });
+                    emit(sink, &id, "connecting", "", "");
                 }
                 Command::PairingListen | Command::PairingOffer => {
                     // Listen: a new device waits for the account. Offer: the account holder waits.
@@ -1006,11 +1045,17 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
             Ok(())
         })
         .unwrap_or_else(|_| Err(bad()));
-    if result.is_err() {
+    if let Err(error) = result {
         sink(Event::Failed {
             code: "pairing".into(),
-            message: "Не удалось выполнить сопряжение. Проверьте Wi-Fi, QR и повторите попытку."
-                .into(),
+            message: match error {
+                CoreError::StoreLocked => "unlock",
+                CoreError::NoCredentials => "missing_account",
+                CoreError::Rejected(ref reason) if reason == "identity_exists" => "occupied",
+                CoreError::Rejected(ref reason) if reason == "pairing_wifi_unavailable" => "no_lan",
+                CoreError::Transport(_) => "socket",
+                _ => "invalid",
+            }.into(),
         });
     }
     true

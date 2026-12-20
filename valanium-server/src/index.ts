@@ -21,6 +21,7 @@ import {
   type Deps,
 } from "./ws/session.ts";
 import { registerRoutes, removeBlobFile } from "./http/routes.ts";
+import { PairRelay } from "./ws/pair.ts";
 import { SupportStore } from "./support/store.ts";
 
 const store = new Store(config.dbPath);
@@ -49,7 +50,9 @@ const deps: Deps = {
 
 const app = uWS.App();
 
-app.ws<ConnData>("/ws", {
+const pairs = new PairRelay();
+type Client = ConnData & { pairing: boolean };
+app.ws<Client>("/ws", {
   compression: uWS.DISABLED,
   maxPayloadLength: config.maxFrameBytes,
   idleTimeout: config.idleTimeoutSec,
@@ -94,10 +97,15 @@ app.ws<ConnData>("/ws", {
       // Прямое соединение мимо узла — считаем по настоящему адресу, как раньше.
       ?? limitKey(clientAddress(peer, req.getHeader("cf-connecting-ip"), config.trustedProxies));
 
-    res.upgrade<ConnData>(newConnData(ip, onion), key, protocol, extensions, context);
+    res.upgrade<Client>({ ...newConnData(ip, onion), pairing: req.getQuery("pair") === "1" }, key, protocol, extensions, context);
   },
 
   open: (ws) => {
+    const client = ws.getUserData();
+    if (client.pairing) {
+      pairs.open(ws as unknown as Socket, client.ip, client.onion);
+      return;
+    }
     handleOpen(deps, ws as unknown as Socket, ws.getUserData());
   },
 
@@ -106,14 +114,20 @@ app.ws<ConnData>("/ws", {
       ws.end(1003, "binary frames only");
       return;
     }
+    if (ws.getUserData().pairing) {
+      pairs.message(ws as unknown as Socket, new Uint8Array(message));
+      return;
+    }
     // Копия обязательна: ArrayBuffer от uWS невалиден после возврата.
     handleMessage(deps, ws as unknown as Socket, ws.getUserData(), new Uint8Array(message.slice(0)));
   },
 
   drain: (ws) => {
+    if (ws.getUserData().pairing) return;
     handleDrain(deps, ws as unknown as Socket, ws.getUserData());
   },
   close: (ws) => {
+    if (ws.getUserData().pairing) return pairs.close(ws as unknown as Socket);
     handleClose(deps, ws as unknown as Socket, ws.getUserData());
   },
 });

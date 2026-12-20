@@ -31,6 +31,8 @@ pub enum Command {
     ProbeConnection,
     Diagnostics,
     PairingListen,
+    /// Explicit Internet QR. No user-supplied server addresses.
+    PairingOnline { sending: bool, onion: bool, #[serde(default)] qr: Option<String> },
     /// The account holder shows the QR and a new device scans it (desktop → phone).
     PairingOffer,
     PairingDiscover { enabled: bool },

@@ -230,7 +230,7 @@ fn valid_onion_host(host: &str) -> bool {
 ///
 /// Порядок для Auto — доступный Relay, затем два Tor-входа.
 /// Для onion-режима — только Tor.
-fn routes_for(url: &str, store: &Store) -> Vec<String> {
+pub(crate) fn routes_for(url: &str, store: &Store) -> Vec<String> {
     let onion: Vec<String> = load_onion_hosts(store);
     match url {
         AUTO_ROUTE_URL => DIRECT_ROUTES
