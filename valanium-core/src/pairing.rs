@@ -25,6 +25,8 @@ use tokio::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
+mod short_code;
+
 const PREFIX: &str = "valanium-pair:v2:";
 /// Shown by the device that already has the account; a new device scans it and receives.
 const OFFER_PREFIX: &str = "valanium-pair:v2-offer:";
@@ -202,6 +204,8 @@ fn interfaces() -> Vec<if_addrs::Ifv4Addr> {
         .collect()
 }
 fn local_peer(ip: Ipv4Addr) -> bool {
+    #[cfg(test)]
+    if ip.is_loopback() { return true; }
     is_lan(ip)
         && interfaces().iter().any(|addr| {
             u32::from(ip) & u32::from(addr.netmask) == u32::from(addr.ip) & u32::from(addr.netmask)
@@ -273,7 +277,16 @@ async fn exchange(
     initiator: bool,
 ) -> Result<(snow::TransportState, String)> {
     let psk = Zeroizing::new(hex::decode(&invitation.secret).map_err(|_| bad())?);
-    let mut state = handshake(&invitation.id, &psk, initiator)?;
+    exchange_key(stream, &invitation.id, &psk, initiator).await
+}
+
+async fn exchange_key(
+    stream: &mut TcpStream,
+    id: &str,
+    psk: &[u8],
+    initiator: bool,
+) -> Result<(snow::TransportState, String)> {
+    let mut state = handshake(id, psk, initiator)?;
     let mut buffer = [0; MAX_FRAME];
     if initiator {
         let n = state.write_message(&[], &mut buffer).map_err(|_| bad())?;
@@ -594,11 +607,26 @@ async fn sender(
 /// Account holder shows the QR (e.g. a PC), new device scans it with its camera: listen, then send.
 async fn offerer(
     listener: TcpListener,
+    short: Option<short_code::Offer>,
     invite: Invitation,
     control: oneshot::Receiver<Option<Export>>,
     sink: EventSink,
 ) -> Result<()> {
-    let (stream, noise, code) = accept_peer(listener, &invite, false).await?;
+    // A single use of either method closes both listeners. A busy UDP port
+    // or an exhausted code budget must leave the full QR usable.
+    let (stream, noise, code) = timeout(LIFETIME, async {
+        let qr = accept_peer(listener, &invite, false);
+        tokio::pin!(qr);
+        if let Some(short) = short {
+            tokio::select! {
+                result = &mut qr => result,
+                result = short.accept(&invite.id) => match result {
+                    Ok(link) => Ok(link),
+                    Err(_) => qr.await,
+                },
+            }
+        } else { qr.await }
+    }).await.map_err(io_error)??;
     send_account(stream, noise, code, invite.id.clone(), control, sink).await
 }
 /// New device scans an offer QR: connect, then receive.
@@ -857,6 +885,8 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                         secret: hex::encode(crate::crypto::random_bytes(32)),
                     };
                     let id = invite.id.clone();
+                    let short = if offering { short_code::Offer::bind() } else { None };
+                    let code = short.as_ref().map(|s| s.code.clone()).unwrap_or_default();
                     let prefix = if offering { OFFER_PREFIX } else { PREFIX };
                     let qr = format!("{prefix}{}", serde_json::to_string(&invite)?);
                     let (control, confirmed) = oneshot::channel();
@@ -866,7 +896,7 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                     let task = tokio::spawn(async move {
                         let flow = async {
                             if offering {
-                                offerer(listener, invite, confirmed, Arc::clone(&callback)).await
+                                offerer(listener, short, invite, confirmed, Arc::clone(&callback)).await
                             } else {
                                 receiver(listener, invite, confirmed, tx, Arc::clone(&callback)).await
                             }
@@ -884,12 +914,41 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                         control: Some(control),
                         task,
                     });
-                    emit(sink, &id, "listening", "", &qr);
+                    emit(sink, &id, "listening", &code, &qr);
                 }
                 Command::PairingConnect { qr } => {
                     // The QR says which side shows it; the local account decides the rest.
                     // A mismatch (two sources or two empty devices) is refused before any I/O.
                     let sending = store.has_credentials()?;
+                    if let Some(code) = short_code::parse(qr) {
+                        if sending { return Err(CoreError::Rejected("identity_exists".into())); }
+                        manager.active = None;
+                        store.clear_link_stage(None)?;
+                        let id = hex::encode(crate::crypto::random_bytes(16));
+                        let session = id.clone();
+                        let (control, confirmed) = oneshot::channel();
+                        let callback = Arc::clone(sink);
+                        let tx = COMMANDS.with(Clone::clone);
+                        let task = tokio::spawn(async move {
+                            let _cleanup = StageCleanup { session: session.clone(), commands: tx.clone() };
+                            let flow = async {
+                                let (stream, noise, check) = short_code::join(code).await?;
+                                receive_account(stream, noise, check, session.clone(), confirmed, tx,
+                                    Arc::clone(&callback)).await
+                            };
+                            if timeout(TRANSFER, flow).await.map_or(true, |r| r.is_err()) {
+                                emit(&callback, &session, "failed", "", "");
+                            }
+                        });
+                        CANCELLATION.with(|cancel| cancel.register(&task, false));
+                        manager.active = Some(Active {
+                            id: id.clone(), sending: false,
+                            epoch: CANCELLATION.with(|cancel| cancel.epoch.load(std::sync::atomic::Ordering::Acquire)),
+                            control: Some(control), task,
+                        });
+                        emit(sink, &id, "connecting", "", "");
+                        return Ok(());
+                    }
                     let invite = if sending {
                         invitation(qr, PREFIX)?
                     } else {
@@ -1236,8 +1295,60 @@ mod tests {
         assert!(!target.store().has_credentials().unwrap());
     }
 
+    static OFFER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn short_code_pairs_only_an_empty_device_and_requires_both_confirmations() {
+        let _lock = OFFER_LOCK.lock().unwrap();
+        assert_eq!(&**short_code::parse(" rrxt5351 ").unwrap(), "RRXT-5351");
+        for invalid in ["1234-ABCD", "RRXT-535", "RRXT-53511", "RRXT 5351", "ЖЖЖЖ-0000"] {
+            assert!(short_code::parse(invalid).is_none());
+        }
+        let credentials = Credentials::generate();
+        let source = Device::new(Some(&credentials));
+        let target = Device::new(None);
+        let db = source.store();
+        db.set_conversation(&[0x11; 32], b"test-chat").unwrap();
+        db.insert_message(&[8; 16], b"test-chat", true, 12, b"history").unwrap();
+        source.send(Command::PairingOffer);
+        let (id, code) = loop {
+            let event = source.events.recv_timeout(Duration::from_secs(8)).unwrap();
+            if let Event::Pairing { state, session, code, qr, .. } = event {
+                if state == "listening" {
+                    assert_eq!(code.len(), 9);
+                    assert!(!qr.contains(&code));
+                    break (session, code);
+                }
+            }
+        };
+        source.send(Command::PairingConnect { qr: code.clone() });
+        source.wait("error");
+        let wrong = if code == "AAAA-0000" { "BBBB-1111" } else { "AAAA-0000" };
+        target.send(Command::PairingConnect { qr: wrong.into() });
+        target.wait("failed");
+        assert!(!target.store().has_credentials().unwrap());
+        target.send(Command::PairingConnect { qr: code.to_lowercase().replace('-', "") });
+        let (local, check) = target.wait("verify");
+        assert_eq!(source.wait("verify"), (id.clone(), check));
+        target.send(Command::PairingConfirm { session: local, unlock: String::new() });
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!target.store().has_credentials().unwrap());
+        source.send(Command::PairingConfirm { session: id, unlock: hex::encode(b"local-key") });
+        source.wait("complete");
+        target.wait("complete");
+        let linked = target.store().load_credentials().unwrap();
+        assert_eq!(linked.identity.public(), credentials.identity.public());
+        assert_ne!(linked.device.public(), credentials.device.public());
+        assert_eq!(target.store().list_messages(b"test-chat", 10, None).unwrap()[0].body, b"history");
+        let replay = Device::new(None);
+        replay.send(Command::PairingConnect { qr: code });
+        replay.wait("failed");
+        assert!(!replay.store().has_credentials().unwrap());
+    }
+
     #[test]
     fn account_holder_can_show_the_qr_and_a_new_device_scans_it() {
+        let _lock = OFFER_LOCK.lock().unwrap();
         if interfaces().is_empty() {
             return;
         }

@@ -53,6 +53,7 @@ arti-client = { version = "0.30.0", default-features = false, features = ["tokio
 tor-rtcompat = { version = "0.30.0", features = ["tokio", "rustls"], optional = true }
 tor-proto = { version = "0.30.0", features = ["stream-ctrl"], optional = true }
 tor-linkspec = { version = "0.30.0", optional = true }
+spake2 = "0.4.0"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "net", "io-util", "test-util"] }
