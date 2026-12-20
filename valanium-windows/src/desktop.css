@@ -416,3 +416,34 @@ body .onboarding-screen .link-art .messenger-mark {display:block!important;filte
   #settings-page #settings-nav>button[data-section] {font-size:13px;padding-left:38px}
   #settings-page #settings-nav>button .ui-icon {left:10px}
 }
+
+/* Pairing choice and route controls stay visible even in the smallest window. */
+#pairing-modal .pair-choices {display:grid;gap:10px}
+#pairing-modal .pair-choices button {
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;position:relative;
+  gap:5px;height:auto;min-height:84px;border-radius:17px;padding:15px 34px 15px 16px;text-align:left
+}
+#pairing-modal .pair-choices b {font:600 15px/1.35 var(--desk-font)}
+#pairing-modal .pair-choices small {text-align:left;line-height:1.45}
+#pairing-modal .pair-choices button::after {
+  content:"";position:absolute;right:17px;width:7px;height:7px;transform:rotate(45deg);
+  border:solid currentColor;border-width:1.6px 1.6px 0 0
+}
+#pairing-modal .pair-choices button:hover {background:var(--wash);text-decoration:none}
+#pairing-modal button[data-pairing-change] {color:var(--tint);margin:-8px 0;font-size:12px}
+#pairing-modal button[data-pairing-route] {background:var(--wash);color:var(--ink);height:40px}
+#pairing-modal[data-stage=qr] {gap:9px}
+#pairing-modal[data-stage=qr] img {width:min(300px,100%,max(204px,calc(92vh - 398px)))}
+#pairing-modal[data-stage=qr][data-internet=true] img {width:min(300px,100%,max(200px,calc(92vh - 338px)))}
+#pairing-modal[data-stage=qr] [data-pairing-note] {font-size:11.5px}
+@media (max-height:680px) {
+  #pairing-modal[data-stage=qr] {gap:6px;padding:12px 17px}
+  #pairing-modal[data-stage=qr] [data-pairing-direction] {padding-block:3px}
+  #pairing-modal[data-stage=qr] :is([data-pairing-route],[data-pairing-alternate]) {height:34px}
+  #pairing-modal[data-stage=qr] p {font-size:13px}
+}
+#pairing-modal .pair-switch {display:flex;gap:4px;padding:4px;background:var(--tile);border-radius:16px}
+#pairing-modal .pair-switch button {height:35px;flex:1;background:transparent;color:var(--hint);border-radius:12px;font-size:13px}
+#pairing-modal .pair-switch button[aria-pressed=true] {background:var(--accent);color:var(--accent-text)}
+#pairing-modal .pair-switch button:hover {text-decoration:none}
+#pairing-modal[data-stage=choose] [data-pairing-state] {color:var(--ink);font-weight:500}

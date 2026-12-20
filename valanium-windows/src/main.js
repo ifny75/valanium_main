@@ -2470,7 +2470,7 @@ const handlers = {
   },
   failed(event) {
     if (event.code?.startsWith("call_")) audioCalls?.failure();
-    if (event.code === "pairing") { pairing?.failed(); return; }
+    if (event.code === "pairing") { pairing?.failed(event.message); return; }
     if (event.code === "privacy_preset") { maximumPrivacyPending = false; $("privacy-maximize").disabled = false; }
     if (event.code === "anonymous_delivery_waiting") { toast(getLanguage() === "en" ? "Anonymous delivery is pending. The app will retry through Tor." : event.message); return; }
     if (event.code === "pin_not_pending" || (event.code === "storage" && state.pendingPinAction)) {
@@ -3160,7 +3160,9 @@ document.addEventListener("keydown", (event) => {
 
 audioCalls = createCalls({send:submit,tr,nameOf:displayName,paintAvatar:applyAvatar,notify:showDesktopNotification,ringEnabled:()=>Boolean(preferences.notificationSound)});
 $("profile-link-device").addEventListener("click", () => $("pairing-settings").click());
-pairing = createPairing({ send: submit, invoke, tr, hasIdentity: () => Boolean(state.device) });
+pairing = createPairing({ send: submit, invoke, tr, hasIdentity: () => Boolean(state.device),
+  onion: () => preferences.transport === 'onion', prepareTor: ensureOnionize });
+listen("valanium:incoming", ({payload}) => pairing.incoming(payload));
 listen("valanium:pairing-foreground", ({ payload }) => {
   if (!payload) pairing.stop();
   else if ($("screen-locked").classList.contains("hidden") && $("screen-boot").classList.contains("hidden")) pairing.start(Boolean(state.device));
@@ -3934,6 +3936,7 @@ function openSettingsSection(name) {
   // значит опрашивать базу впустую.
   if (name === "data") submit({ type: "storage" });
   if (name === "transport") void refreshOnionize();
+  if (name === "profile") void pairing?.refreshProfiles();
 }
 
 // --- приватность ---------------------------------------------------------------

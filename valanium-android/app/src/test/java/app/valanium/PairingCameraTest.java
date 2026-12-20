@@ -23,6 +23,17 @@ public class PairingCameraTest {
         }
     }
 
+    @Test public void internetQrHasFixedLengthAndCannotChooseAnArbitraryEndpoint() {
+        String body = "face".repeat(24);
+        String receive = "valanium-pair:v3-receive:" + body;
+        String offer = "valanium-pair:v3-offer:" + body;
+        assertEquals(PairingDirection.TO_PC, PairingDirection.resolve(true, receive));
+        assertEquals(PairingDirection.FROM_PC, PairingDirection.resolve(false, offer));
+        assertNull(PairingDirection.resolve(true, offer));
+        assertNull(PairingDirection.resolve(false, receive));
+        assertNull(PairingDirection.resolve(true, receive+"?host=example.com"));
+    }
+
     @Test public void codesAreRoleSpecificAndUnrelatedDataIsIgnored() {
         assertEquals(PairingDirection.TO_PC, PairingDirection.resolve(true, "RRXT-5351"));
         assertEquals(PairingDirection.FROM_PC, PairingDirection.resolve(false, "rrxt5351"));

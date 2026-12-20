@@ -31,7 +31,7 @@ final class PairingUi {
     private ImageView image;
     private Button confirm;
     private EditText password;
-    private boolean waitingForQr;
+    private boolean waitingForQr, internet;
     private String selected = "";
 
     PairingUi(Activity activity, Host host) {
@@ -72,7 +72,7 @@ final class PairingUi {
         card.topMargin = (int) (12 * d); controls.setLayoutParams(card);
         TextView title = new TextView(activity, null, 0, R.style.Valanium_SettingTitle); title.setText(I18n.t("Другие устройства")); controls.addView(title);
         TextView hint = new TextView(activity, null, 0, R.style.Valanium_Micro);
-        hint.setText(I18n.t("Перенос аккаунта и переписки на телефон или компьютер в той же Wi-Fi сети."));
+        hint.setText(I18n.t("Перенесите аккаунт и чаты по локальной сети. Для переноса через интернет отсканируйте QR с компьютера."));
         hint.setPadding(0, (int) (4 * d), 0, 0); controls.addView(hint);
         Button open = new Button(activity, null, 0, R.style.Valanium_Button_Dark); open.setAllCaps(false); open.setText(I18n.t("Подключить устройство"));
         LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) (52 * d));
@@ -112,12 +112,15 @@ final class PairingUi {
         if (direction == null) {
             fail();
             status.setText(I18n.t(identity
-                    ? "На обоих устройствах есть аккаунт. Для переноса откройте вход на устройстве без аккаунта."
+                    ? "На ПК выберите «Телефон → Компьютер» и отсканируйте новый QR. Текущий профиль ПК сохранится."
                     : "Сначала войдите на одном из устройств. Сейчас оба ждут аккаунт."));
             return;
         }
         selected = value;
-        status.setText(I18n.t("Куда перенести аккаунт и чаты? На исходном устройстве всё останется."));
+        internet = PairingDirection.online(value);
+        status.setText(I18n.t(internet
+                ? "Перенос через интернет. Valanium передаст зашифрованные данные. На исходном устройстве всё останется."
+                : "Куда перенести аккаунт и чаты? На исходном устройстве всё останется."));
         for (PairingDirection choice : PairingDirection.values()) {
             Button button = action(choice == PairingDirection.FROM_PC ? "С компьютера на телефон" : "С телефона на компьютер");
             boolean allowed = choice == direction;
@@ -129,6 +132,15 @@ final class PairingUi {
                 selected = "";
                 options.removeAllViews();
                 options.setVisibility(android.view.View.GONE);
+                if (internet) {
+                    status.setText(I18n.t("Соединяем устройства через интернет…"));
+                    try {
+                        host.send(new JSONObject().put("type", "pairing_online").put("sending", identity)
+                                .put("onion", !"auto".equals(prefs.getString("transport", "onion")))
+                                .put("qr", invitation).toString());
+                    } catch (Exception error) { fail(); }
+                    return;
+                }
                 status.setText(I18n.t("Ищем устройство в этой сети…"));
                 if (choice == PairingDirection.TO_PC && PairingDirection.shortCode(invitation)) {
                     command("pairing_send_by_code", "code", invitation);
@@ -188,14 +200,15 @@ final class PairingUi {
 
     private void showDialog() {
         if (dialog != null) return;
+        internet = false;
         running = true;
         LinearLayout root = new LinearLayout(activity); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * activity.getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
         status = new TextView(activity);
         status.setText(I18n.t(identity
-                ? "На компьютере откройте «Войти по QR или коду». Подключите оба устройства к одной сети."
-                : "На компьютере откройте профиль и выберите «Подключить устройство». Оба устройства должны быть в одной сети."));
+                ? "На ПК выберите «Телефон → Компьютер». Если сети разные, включите «Через интернет» на ПК."
+                : "На ПК откройте профиль → «Подключить устройство» → «Компьютер → Телефон»."));
         status.setPadding(0, 0, 0, pad/2);
         root.addView(status);
         image = new ImageView(activity);
@@ -367,6 +380,8 @@ final class PairingUi {
         retry.setVisibility(android.view.View.VISIBLE);
         if (image != null) image.setVisibility(android.view.View.GONE);
         if (confirm != null) confirm.setVisibility(android.view.View.GONE);
-        if (status != null) status.setText(I18n.t("Проверьте Wi-Fi и откройте новый QR. Если ПК не принимает соединение, покажите код на телефоне и введите его на ПК."));
+        if (status != null) status.setText(I18n.t(internet
+                ? "Проверьте подключение и маршрут на обоих устройствах. Откройте новый QR для интернета."
+                : "Не удалось соединиться в локальной сети. Выберите «Через интернет» на ПК и отсканируйте новый QR."));
     }
 }

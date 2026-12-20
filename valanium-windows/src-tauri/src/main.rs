@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod badge;
+mod linked;
 mod onionize;
 mod updates;
 
@@ -44,6 +45,7 @@ const OPEN_CHAT_CHANNEL: &str = "valanium:open-chat";
 #[derive(Default)]
 struct Core {
     engine: Mutex<Option<Engine>>,
+    receiver: Mutex<Option<linked::Receiver>>,
 }
 
 fn data_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
@@ -431,6 +433,7 @@ fn logout_local_account(app: AppHandle, core: State<'_, Arc<Core>>) -> Result<St
     }
 
     let (previous_db, _) = data_paths(&app)?;
+    linked::forget(&previous_db)?;
     let root = app
         .path()
         .app_data_dir()
@@ -938,6 +941,7 @@ fn main() {
                             let _ = engine.submit(Command::PairingDiscover { enabled: false });
                         }
                     }
+                    linked::cancel(&core);
                     let _ = window.emit("valanium:pairing-foreground", false);
                 } else if matches!(event, tauri::WindowEvent::Focused(true)) {
                     let _ = window.emit("valanium:pairing-foreground", true);
@@ -951,6 +955,10 @@ fn main() {
         .manage(Arc::new(Core::default()))
         .invoke_handler(tauri::generate_handler![
             pairing_confirm,
+            linked::prepare_receiver,
+            linked::receiver_command,
+            linked::linked_profiles,
+            linked::switch_profile,
             auto_unlock,
             unlock_existing,
             reset_legacy_database,

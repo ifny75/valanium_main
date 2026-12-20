@@ -303,7 +303,7 @@
   "Для отправки пригласите это устройство в группу": "Invite this device to the group before sending",
   "Защищённый канал ещё восстанавливается. Повторите звонок позже": "The secure channel is still being restored. Try calling again later.",
   "Другие устройства": "Other devices",
-  "Перенос аккаунта и переписки на телефон или компьютер в той же Wi-Fi сети.": "Move your account and chats to a phone or computer on the same Wi-Fi network.",
+  "Перенесите аккаунт и чаты по локальной сети. Для переноса через интернет отсканируйте QR с компьютера.": "Transfer your account and chats over a local network or scan a QR on your computer to transfer over the internet.",
   "Вы: ": "You: ",
   "Исходящий звонок": "Outgoing call",
   "Пропущенный звонок": "Missed call",
@@ -385,5 +385,12 @@
   "Сканировать QR с компьютера": "Scan QR on computer",
   "Показать QR и код на телефоне": "Show QR and code on phone",
   "На компьютере выберите «Ввести код с телефона». Код действует 3 минуты.": "Select “Enter code from phone” on your computer. The code is valid for 3 minutes.",
-  "Проверьте Wi-Fi и откройте новый QR. Если ПК не принимает соединение, покажите код на телефоне и введите его на ПК.": "Check Wi-Fi and open a new QR. If your PC blocks connections, show a code on your phone and enter it on your PC."
+  "Проверьте Wi-Fi и откройте новый QR. Если ПК не принимает соединение, покажите код на телефоне и введите его на ПК.": "Check Wi-Fi and open a new QR. If your PC blocks connections, show a code on your phone and enter it on your PC.",
+  "На ПК выберите «Телефон → Компьютер» и отсканируйте новый QR. Текущий профиль ПК сохранится.": "Choose “Phone → Computer” on your computer and scan the new QR. Your existing PC profile will be kept.",
+  "На ПК выберите «Телефон → Компьютер». Если сети разные, включите «Через интернет» на ПК.": "Choose “Phone → Computer” on your computer. For different networks, select “Via internet” on the computer.",
+  "На ПК откройте профиль → «Подключить устройство» → «Компьютер → Телефон».": "On your computer, open Profile → Link a device → Computer → Phone.",
+  "Не удалось соединиться в локальной сети. Выберите «Через интернет» на ПК и отсканируйте новый QR.": "Local connection failed. Select “Via internet” on your computer and scan the new QR.",
+  "Соединяем устройства через интернет…": "Connecting devices over the internet…",
+  "Перенос через интернет. Valanium передаст зашифрованные данные. На исходном устройстве всё останется.": "Transfer over the internet. Valanium will relay encrypted data. The original device keeps its data.",
+  "Проверьте подключение и маршрут на обоих устройствах. Откройте новый QR для интернета.": "Check the connection and route on both devices. Generate a new internet QR code."
 }

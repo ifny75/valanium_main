@@ -1,5 +1,39 @@
-/** Local account linking. Keep invitations and camera frames out of storage and logs. */
-export function createPairing({ send, invoke, tr, hasIdentity }) {
+/** Account linking. Keep invitations and camera frames out of storage and logs. */
+export function createPairing({ send: main, invoke, tr, hasIdentity, onion, prepareTor }) {
+  let receiver = '', internet = false, secondary = false, epoch = 0;
+  const closeReceiver = id => invoke('receiver_command',{id,json:'close'}).catch(()=>{});
+  function send(payload) {
+    if (!secondary) return main(payload);
+    if (!receiver) return Promise.resolve(false);
+    return invoke('receiver_command',{id:receiver,json:JSON.stringify(payload)}).then(()=>true,()=>false);
+  }
+  async function switchProfile(name) {
+    try {
+      await invoke('switch_profile',{name});
+      window.location.reload();
+    } catch {
+      if (modal) label('state','Не удалось открыть профиль. Повторите попытку.');
+      else window.alert(tr('Не удалось открыть профиль. Повторите попытку.'));
+    }
+  }
+  async function refreshProfiles() {
+    const list = document.getElementById('linked-profiles');
+    const profiles = await invoke('linked_profiles').catch(()=>null);
+    list.replaceChildren();
+    list.hidden = !profiles?.length;
+    for (const [number,name] of profiles || []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = tr('Переключиться на профиль') + ' ' + number;
+      button.onclick = () => switchProfile(name);
+      list.append(button);
+    }
+  }
+  function incoming({id,event:e}) {
+    if (!receiver || id !== receiver || !modal) return;
+    if (e.type === 'failed') failed(e.message);
+    else event(e,true);
+  }
   let active = false, offered = false, modal = null, origin, session = '', receiving;
   let camera, frame, generation = 0, clock, stage = '';
   const enabled = () => localStorage.getItem('valanium.pairing.discovery') !== 'false';
@@ -15,11 +49,14 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
   function stop() {
     stopCamera();
     clearInterval(clock);
+    epoch++;
+    if (receiver) void closeReceiver(receiver);
     if (active) {
-      void send({type:'pairing_discover',enabled:false});
-      void send({type:'pairing_cancel'});
+      void main({type:'pairing_discover',enabled:false});
+      if (!secondary && stage !== 'complete') void main({type:'pairing_cancel'});
     }
-    active = false;
+    receiver = '';
+    secondary = internet = active = false;
     session = stage = '';
     if (modal) {
       by('password').value = by('code').value = '';
@@ -32,7 +69,7 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     if (active || !enabled() || document.hidden || !document.hasFocus()) return;
     if (identity) {
       active = true;
-      void send({type:'pairing_discover',enabled:true});
+      void main({type:'pairing_discover',enabled:true});
     }
   }
   function display(next, message) {
@@ -42,29 +79,92 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     if (next !== 'scan') stopCamera();
     modal.dataset.stage = next;
     label('state', message);
-    by('direction').textContent = tr(receiving ? 'Телефон → Компьютер' : 'Компьютер → Телефон');
+    by('direction').hidden = next === 'choose';
+    by('direction').textContent = tr(receiving ? 'Телефон → Компьютер' : 'Компьютер → Телефон')
+      + (internet ? '  ·  ' + tr('Через интернет') : '');
     for (const el of modal.querySelectorAll('[data-stages]')) {
       el.hidden = !el.dataset.stages.split(' ').includes(next);
     }
+    by('alternate').hidden = internet || !['qr','failed'].includes(next);
+    by('route').textContent = tr(internet ? 'Перейти на локальную сеть' : 'Через интернет');
+    by('lan').setAttribute('aria-pressed',String(!internet));
+    by('online').setAttribute('aria-pressed',String(internet));
+    label('hint', internet ? 'QR через Valanium. Подходит для разных сетей и VPN.' : 'Устройства должны быть в одной сети Wi-Fi.');
+    by('change').hidden = !hasIdentity() || !['qr','failed','unlock','join','legacy','pending'].includes(next);
+    by('note').hidden = !['qr','join','legacy'].includes(next);
+    label('note',internet ? 'Зашифрованный перенос через Valanium. На обоих устройствах нужна новая версия.'
+      : 'Для QR и кода нужна общая сеть. Если устройства не видят друг друга, выберите «Через интернет».');
+    modal.scrollTop = 0;
     if (next !== 'qr') {
       by('image').removeAttribute('src');
       by('short').textContent = by('time').textContent = '';
     }
-    if (next !== 'verify') by('password').value = by('check').textContent = '';
+    if (next !== 'verify' && next !== 'unlock') by('password').value = by('check').textContent = '';
   }
-  function failed() {
-    if (!modal) return;
+  function failed(reason) {
+    if (!modal || stage === 'choose' || stage === 'complete') return;
     if (session) void send({type:'pairing_cancel'});
     session = '';
-    display('failed', 'Соединение не установлено. Проверьте общую сеть Wi-Fi и попробуйте ввести код с телефона.');
+    const messages = {
+      no_lan:'Не найден сетевой адрес. Выберите «Через интернет».',
+      socket:'Не удалось открыть локальное соединение. Выберите «Через интернет».',
+      occupied:'На ПК уже есть аккаунт. Выберите «Телефон → Компьютер» для отдельного профиля.',
+      unlock:'Не удалось подтвердить. Проверьте пароль приложения.',
+      profile:'Не удалось создать отдельный профиль. Проверьте доступ к папке приложения.',
+      tor:'Tor недоступен. Проверьте его в настройках подключения.',
+      relay:'Нет соединения через интернет. Проверьте маршрут и создайте новый QR.',
+    };
+    if (stage === 'qr' && reason !== 'profile') {
+      display('failed','Срок действия QR истёк или связь прервалась. Создайте новый QR.');
+      return;
+    }
+    display('failed',messages[reason] || (internet ? messages.relay :
+      'Не удалось соединиться в локальной сети. Попробуйте «Через интернет» или введите код с телефона.'));
   }
   async function command(payload) {
-    if (await send(payload) === false) failed();
+    const turn = epoch;
+    if (await send(payload) === false && turn === epoch) failed();
   }
-  function offer() {
+  async function offer(password = null) {
+    const turn = ++epoch;
     session = '';
     display('pending', 'Готовим QR…');
-    void command({type:receiving ? 'pairing_listen' : 'pairing_offer'});
+    if (secondary && !receiver) {
+      try {
+        if (password === null && await invoke('app_lock_enabled')) {
+          if (epoch === turn) display('unlock','Введите пароль приложения для защиты нового профиля.');
+          return;
+        }
+        if (epoch !== turn) return;
+        const id = await invoke('prepare_receiver',{password});
+        if (!id) throw Error();
+        if (epoch !== turn) { void closeReceiver(id); return; }
+        receiver = id;
+      } catch (error) {
+        if (epoch !== turn) return;
+        if (String(error)==='password') display('unlock','Неверный пароль');
+        else failed('profile');
+        return;
+      }
+    }
+    if (internet) {
+      label('state','Открываем канал через интернет…');
+      const tor = onion();
+      if (tor) {
+        try { await prepareTor(); }
+        catch { if (turn === epoch) failed('tor'); return; }
+      }
+      if (turn === epoch) void command({type:'pairing_online',sending:!receiving,onion:tor});
+    } else void command({type:receiving ? 'pairing_listen' : 'pairing_offer'});
+  }
+  function choose() {
+    epoch++;
+    if (receiver) void closeReceiver(receiver);
+    else if (!secondary && stage) void main({type:'pairing_cancel'});
+    session = receiver = '';
+    internet = secondary = false;
+    label('title','Подключить устройство');
+    display('choose','Куда перенести аккаунт и чаты?');
   }
   function connect(raw) {
     const value = raw.trim();
@@ -128,17 +228,26 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     modal.innerHTML = [
       '<header><h2 id="pair-title" data-pairing-title></h2><button data-pairing-close></button></header>',
       '<div data-pairing-direction></div>',
+      '<button data-stages="pending qr failed unlock legacy join" data-pairing-change class="pair-link"></button>',
       '<p data-pairing-state role="status"></p>',
+      '<div class="pair-switch" data-stages="choose"><button data-pairing-lan></button><button data-pairing-online></button></div>',
+      '<small data-pairing-hint data-stages="choose"></small>',
+      '<div class="pair-choices" data-stages="choose">',
+      '<button data-pairing-receive><b data-pairing-to-pc></b><small data-pairing-keep></small></button>',
+      '<button data-pairing-export><b data-pairing-to-phone></b><small data-pairing-empty></small></button></div>',
       '<div class="pair-qr" data-stages="qr"><img data-pairing-image><strong data-pairing-short></strong><small data-pairing-time></small></div>',
       '<video data-stages="scan" data-pairing-video muted playsinline></video>',
       '<form data-stages="join legacy"><input data-pairing-code autocomplete="off" spellcheck="false" maxlength="2048" placeholder="RRXT-5351"><button class="pair-primary" data-pairing-connect></button></form>',
       '<button class="pair-secondary" data-stages="join" data-pairing-scan></button>',
       '<button class="pair-secondary" data-stages="scan legacy join" data-pairing-back></button>',
+      '<button class="pair-secondary" data-stages="qr failed" data-pairing-route></button>',
       '<button class="pair-link" data-stages="qr failed" data-pairing-alternate></button>',
       '<strong data-stages="verify" data-pairing-check></strong>',
-      '<input data-stages="verify" data-pairing-password type="password" autocomplete="off">',
+      '<input data-stages="verify unlock" data-pairing-password type="password" autocomplete="off">',
       '<button data-stages="verify" data-pairing-confirm class="pair-primary"></button>',
       '<button data-stages="failed" data-pairing-again class="pair-primary"></button>',
+      '<button data-stages="unlock" data-pairing-unlock class="pair-primary"></button>',
+      '<button data-stages="complete" data-pairing-open class="pair-primary"></button>',
       '<small data-pairing-note></small>'
     ].join('');
     document.body.append(modal);
@@ -150,7 +259,15 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     label('alternate', 'Ввести код с телефона');
     label('confirm','Код совпадает — подключить');
     label('again','Повторить');
-    label('note','Оба устройства должны быть в одной сети Wi-Fi. Оставьте окна открытыми до конца переноса.');
+    label('lan','Локальная сеть');
+    label('online','Через интернет');
+    label('to-pc','Телефон → Компьютер');
+    label('to-phone','Компьютер → Телефон');
+    label('keep','Добавить аккаунт с телефона отдельным профилем. Текущий профиль и чаты сохранятся.');
+    label('empty','Войти на телефоне без аккаунта.');
+    label('change','Изменить направление');
+    label('unlock','Продолжить');
+    label('open','Открыть профиль с телефона');
     by('password').placeholder = tr('Пароль приложения, если он установлен');
     by('password').setAttribute('aria-label',by('password').placeholder);
     by('image').alt = tr('QR подключения устройства');
@@ -174,6 +291,30 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     by('scan').onclick = scan;
     by('alternate').onclick = manual;
     by('back').onclick = () => stage === 'scan' ? manual() : begin();
+    by('change').onclick = choose;
+    by('lan').onclick = by('online').onclick = e => {
+      internet = e.currentTarget === by('online');
+      display('choose','Куда перенести аккаунт и чаты?');
+    };
+    by('receive').onclick = () => {
+      secondary = receiving = true;
+      label('title','Добавить профиль');
+      begin();
+    };
+    by('export').onclick = () => { receiving = false; begin(); };
+    by('unlock').onclick = () => {
+      const password = by('password').value;
+      by('password').value = '';
+      void offer(password);
+    };
+    by('route').onclick = async () => {
+      const turn = ++epoch;
+      session = '';
+      internet = !internet;
+      display('pending','Готовим QR…');
+      await send({type:'pairing_cancel'});
+      if (turn === epoch) begin();
+    };
     by('again').onclick = begin;
     by('close').onclick = stop;
     by('confirm').onclick = async () => {
@@ -193,10 +334,10 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     };
     modal.oncancel = e => {e.preventDefault(); stop();};
     modal.showModal();
-    begin();
+    if (hasIdentity()) choose(); else begin();
   }
-  function event(e) {
-    if (!active) return;
+  function event(e, isolated = false) {
+    if (!active || isolated !== secondary) return;
     if (e.type === 'pairing_found') {
       if (offered || modal || !enabled() || !hasIdentity()) return;
       offered = true;
@@ -214,6 +355,8 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     }
     if (!modal) return;
     if (e.state === 'listening' && stage === 'pending') {
+      if (session && session !== e.session) return;
+      if (e.qr && e.qr.startsWith('valanium-pair:v3-') !== internet) return;
       session = e.session;
       display('qr', receiving
         ? 'На телефоне откройте профиль → «Подключить устройство». Отсканируйте QR и выберите перенос на компьютер.'
@@ -221,6 +364,7 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
       by('image').src = 'data:image/svg+xml;base64,' + btoa(e.qr_svg);
       by('short').textContent = e.code || '';
       by('short').hidden = !e.code;
+      modal.dataset.internet = String(internet);
       const until = Date.now()+180000;
       const tick = () => {
         const left = Math.ceil((until-Date.now())/1000);
@@ -245,8 +389,16 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
     } else if (e.state === 'transferring') {
       display('transfer','Переносим чаты и сообщения…');
       by('state').append(' '+e.code);
-    } else if (e.state === 'failed') failed();
+    } else if (e.state === 'failed') failed(e.code);
     else if (e.state === 'complete') {
+      if (secondary) {
+        display('complete','Аккаунт и чаты перенесены. Вернуться к прежнему профилю можно в настройках профиля.');
+        const name = 'valanium-session-' + receiver + '.db';
+        by('open').onclick = () => switchProfile(name);
+        void refreshProfiles();
+        return;
+      }
+      stage = 'complete';
       stop();
       const done = document.createElement('div');
       done.className = 'pairing-offer';
@@ -268,5 +420,5 @@ export function createPairing({ send, invoke, tr, hasIdentity }) {
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop(); else {offered=false;start(hasIdentity());} });
   document.addEventListener('keydown',e=>{if (modal && e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
   window.addEventListener('beforeunload',stop);
-  return {event,start,stop,failed};
+  return {event,start,stop,incoming,refreshProfiles,failed:reason=>{if (!secondary) failed(reason);}};
 }

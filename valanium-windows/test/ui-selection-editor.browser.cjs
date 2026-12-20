@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{
  await page.addInitScript(()=>{
   localStorage.setItem('valanium.onboarding.language','ru');
   window.sent=[]; window.nativeCalls=[];
-  window.__TAURI__={core:{invoke:async(name,args)=>{window.nativeCalls.push({name,args});if(name==='submit')window.sent.push(JSON.parse(args.json));return name==='auto_unlock'?'locked':null;}},event:{listen:async()=>()=>{}}};
+  window.__TAURI__={core:{invoke:async(name,args)=>{window.nativeCalls.push({name,args});if(name==='prepare_receiver')return 'candidate';if(name==='submit')window.sent.push(JSON.parse(args.json));return name==='auto_unlock'?'locked':null;}},event:{listen:async()=>()=>{}}};
   navigator.clipboard.writeText=async text=>window.copied=text;
  });
  await page.route('**/main.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'main.js'),'utf8')+'\nwindow.testUI={state,audioCalls,pairing,handlers,editor,bulkSelection,groupKey,showScreen,renderConversations,selectConversation,toggleBulkSelection,clearBulkSelection,openEditor,renderPhoto,buildMessage,encodeContent,preferences,applyPreferences,history};'}));
@@ -186,6 +186,7 @@ const server=http.createServer((req,res)=>{
  });
  assert.equal(await page.locator('#pairing-offer').count(),1);
  await page.locator('#pairing-offer button').first().click();
+ await page.locator('[data-pairing-export]').click();
  assert.ok(await page.evaluate(()=>window.sent.some(x=>x.type==='pairing_offer')));
  await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'session-tx',state:'listening',code:'RRXT-5351',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
  assert.equal(await page.locator('[data-pairing-short]').innerText(),'RRXT-5351');
@@ -222,6 +223,31 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#desk-chats').getAttribute('aria-pressed'),'true');
  await page.locator('#my-device').click();
  await page.locator('#profile-link-device').click();
+ assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'choose');
+ await page.evaluate(()=>{testUI.preferences.transport='auto'});
+ await page.locator('[data-pairing-receive]').click();
+ const lastReceiver=()=>page.evaluate(()=>JSON.parse(window.nativeCalls.filter(c=>c.name==='receiver_command').at(-1).args.json));
+ assert.deepEqual(await lastReceiver(),{type:'pairing_listen'});
+ await page.evaluate(()=>testUI.pairing.incoming({id:'candidate',event:{type:'failed',message:'no_lan'}}));
+ await page.locator('[data-pairing-route]').click();
+ assert.deepEqual(await lastReceiver(),{type:'pairing_online',sending:false,onion:false});
+ await page.evaluate(()=>{
+   const incoming=e=>testUI.pairing.incoming({id:'candidate',event:{type:'pairing',session:'online',...e}});
+   incoming({state:'connecting'});
+   incoming({state:'listening',qr:'valanium-pair:v3-receive:fixture',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'});
+   testUI.pairing.event({type:'pairing',session:'online',state:'failed'});
+ });
+ assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'qr');
+ assert.ok(!await page.locator('[data-pairing-alternate]').isVisible());
+ await page.evaluate(()=>testUI.pairing.incoming({id:'candidate',event:{type:'pairing',state:'verify',session:'online',code:'123456'}}));
+ await page.locator('[data-pairing-confirm]').click();
+ assert.deepEqual(await lastReceiver(),{type:'pairing_confirm',session:'online'});
+ await page.evaluate(()=>testUI.pairing.incoming({id:'candidate',event:{type:'pairing',state:'complete',session:'online'}}));
+ assert.ok(await page.locator('[data-pairing-open]').isVisible());
+ assert.equal(await page.evaluate(()=>testUI.state.device),'owner');
+ await page.keyboard.press('Escape');
+ await page.locator('#profile-link-device').click();
+ await page.locator('[data-pairing-export]').click();
  assert.equal(await page.locator('#pairing-modal').getAttribute('data-stage'),'pending');
  await page.evaluate(()=>testUI.pairing.event({type:'pairing',session:'pc-tx',state:'listening',code:'RRXT-5351',qr_svg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
  await page.locator('[data-pairing-alternate]').click();
