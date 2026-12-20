@@ -3,7 +3,7 @@ package app.valanium;
 /** Labels describe evidence, never optimistic network assumptions. */
 final class DeliveryStatus {
     static String label(String state, boolean online, boolean read) {
-        if (read) return I18n.t("✓✓ Прочитано");
+        if (read || "read".equals(state)) return I18n.t("✓✓ Прочитано");
         if (state == null) return I18n.t("Сохраняется…");
         switch (state) {
             case "queued": return online ? I18n.t("В очереди · ожидает Tor") : I18n.t("В очереди · нет связи");

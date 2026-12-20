@@ -9,6 +9,7 @@ public class DeliveryStatusTest {
         assertEquals("✓ Принято сервером", DeliveryStatus.label("accepted", false, false));
         assertEquals("✓✓ Доставлено", DeliveryStatus.label("delivered", false, false));
         assertEquals("✓✓ Прочитано", DeliveryStatus.label("accepted", true, true));
+        assertEquals("✓✓ Прочитано", DeliveryStatus.label("read", false, false));
         assertEquals("Статус неизвестен", DeliveryStatus.label("unknown", true, false));
     }
 }

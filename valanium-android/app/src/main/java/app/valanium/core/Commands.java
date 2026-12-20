@@ -151,6 +151,10 @@ public final class Commands {
         quote(out,recipientDevice);return out.append('}').toString();
     }
 
+    public static String announcePresence() {
+        return "{\"type\":\"announce_presence\"}";
+    }
+
     public static String typing(String recipientDevice, boolean active) {
         StringBuilder out = new StringBuilder("{\"type\":\"typing\",\"recipient_device\":");
         quote(out, recipientDevice);

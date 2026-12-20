@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use crate::{Result, store::Store};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-enum Step { Queued, Accepted, Delivered }
+enum Step { Queued, Accepted, Delivered, Read }
 #[derive(Default, Serialize, Deserialize)]
 struct Record {
     devices: BTreeMap<String, Step>,
@@ -66,14 +66,21 @@ pub(crate) fn sending(store:&Store,conversation:&[u8],id:&str,device:&[u8])->Res
 pub(crate) fn delivered(store: &Store, conversation: &[u8], id: &str, device: &[u8]) -> Result<()> {
     advance(store, conversation, id, device, Step::Delivered)
 }
+pub(crate) fn read(store: &Store, conversation: &[u8], id: &str, device: &[u8]) -> Result<()> {
+    advance(store, conversation, id, device, Step::Read)
+}
 pub(crate) fn state(store: &Store, conversation: &[u8], id: &str) -> Result<Option<String>> {
     let record = load(store, conversation, id)?;
+    // A read on one of the recipient's devices is enough, even if a second device is offline.
+    if record.devices.values().any(|step| *step == Step::Read) {
+        return Ok(Some("read".into()));
+    }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
     if record.devices.values().any(|step| *step == Step::Queued) && record.expires_at.is_some_and(|at| at <= now) {
         return Ok(Some("expired".into()));
     }
     Ok(record.devices.values().min().map(|step| match step {
-        Step::Queued => "queued", Step::Accepted => "accepted", Step::Delivered => "delivered",
+        Step::Queued => "queued", Step::Accepted => "accepted", Step::Delivered => "delivered", Step::Read => "read",
     }.to_owned()))
 }
 
@@ -96,6 +103,13 @@ mod tests {
         accepted(&store, &[1], "m", &[2]).unwrap();
         track(&store, &[1], "m", &[2], None).unwrap();
         assert_eq!(state(&store, &[1], "m").unwrap().as_deref(), Some("delivered"));
+        read(&store, &[9], "m", &[2]).unwrap();
+        read(&store, &[1], "m", &[8]).unwrap();
         assert_eq!(state(&store, &[9], "m").unwrap(), None);
+        assert_eq!(state(&store, &[1], "m").unwrap().as_deref(), Some("delivered"));
+        read(&store, &[1], "m", &[3]).unwrap();
+        delivered(&store, &[1], "m", &[3]).unwrap();
+        accepted(&store, &[1], "m", &[3]).unwrap();
+        assert_eq!(state(&store, &[1], "m").unwrap().as_deref(), Some("read"));
     }
 }

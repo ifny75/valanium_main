@@ -977,7 +977,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, store: Store, sink:
                 session(&url, Entry::Existing, &store, &sink, &mut commands).await;
             }
             Command::Disconnect => sink(Event::Disconnected { reason: "by request".into() }),
-            Command::NetworkChanged | Command::ProbeConnection => {},
+            Command::NetworkChanged | Command::ProbeConnection | Command::AnnouncePresence | Command::Typing { .. } => {},
             Command::Send { recipient_device, body } => {
                 queue_offline(&store, &sink, &recipient_device, &body);
             }
@@ -997,7 +997,6 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, store: Store, sink:
             | Command::DeleteMessage { .. }
             | Command::EditMessage { .. }
             | Command::CallProbe { .. }
-            | Command::Typing { .. }
             | Command::AccessSet { .. }
             | Command::PassInvite { .. }
             | Command::PassRevoke { .. }
@@ -1185,24 +1184,23 @@ async fn announce_presence(
     sink: &EventSink,
     outbox: &mut Outbox,
 ) -> Result<()> {
-    let privacy: crate::privacy::Privacy = store
-        .load_setting(PRIVACY_KEY)
-        .ok()
-        .flatten()
-        .and_then(|raw| serde_json::from_slice(&raw).ok())
-        .unwrap_or_default();
+    let privacy = load_privacy_checked(store)?;
+    if privacy.presence.scope == crate::privacy::Scope::Nobody && privacy.presence.allow.is_empty() {
+        return Ok(());
+    }
     let directory = load_directory(store);
-
-    for (device, entry) in directory.entries.iter() {
-        if !privacy.presence.permits(device, entry.standing.relation()) {
+    // A direct channel can exist without a directory entry, e.g. after linking.
+    for (raw, group_id) in store.list_conversations()? {
+        let device = hex::encode(&raw);
+        let relation = directory.standing(&device).map(|s| s.relation())
+            .unwrap_or(crate::privacy::Relation::Unknown);
+        if directory.is_blocked(&device) || !privacy.presence.permits(&device, relation) {
             continue;
         }
-        let Ok(raw) = hex::decode(device) else { continue };
-        let Ok(key): std::result::Result<[u8; KEY_LEN], _> = raw.clone().try_into() else { continue };
-        // Без заведённой беседы канала нет, а заводить её ради статуса незачем.
-        let Ok(Some(group_id)) = store.conversation_with(&raw) else { continue };
-        if matches!(mls.inspect(&group_id),Err(CoreError::MissingGroup)){continue;}
-
+        let Ok(key) = <[u8; KEY_LEN]>::try_from(raw) else { continue };
+        if !matches!(mls.members(&group_id), Ok(members) if members.len() == 2) {
+            continue;
+        }
         let waiting = PendingSend {
             device: key,
             body: crate::access::presence_signal(),
@@ -1235,6 +1233,9 @@ async fn send_typing(
     // текста было бы странно.
     let Some(group_id) = store.conversation_with(&device)? else { return Ok(()) };
 
+    if blocked(store, recipient_device) || !matches!(mls.members(&group_id), Ok(members) if members.len() == 2) {
+        return Ok(());
+    }
     let waiting = PendingSend {
         device,
         body: crate::access::typing_signal(active),
@@ -2130,6 +2131,12 @@ fn emit_delivery(store: &Store, sink: &EventSink, conversation: &[u8], id: &str)
     Ok(())
 }
 
+// Relay queues can replay old activity after reconnect. Never revive stale indicators.
+fn fresh_activity(server_ts: u64, lifetime: u64) -> bool {
+    let ms = if server_ts < 10_000_000_000 { server_ts.saturating_mul(1000) } else { server_ts };
+    (now_millis() as u64).saturating_sub(ms) <= lifetime
+}
+
 fn activity_rule(body: &str) -> Option<&'static str> {
     match crate::access::parse_signal(body) {
         Some(crate::access::Control::Delivered(_)) => return Some("read_receipts"),
@@ -2337,6 +2344,7 @@ async fn wait_before_retry(
                     continue;
                 }
                 match command {
+                    Command::AnnouncePresence | Command::Typing { .. } => {},
                     Command::Send { recipient_device, body } => queue_offline(store, sink, &recipient_device, &body),
                     // «Подключись» во время паузы — это «не жди, попробуй сейчас».
                     Command::Connect { .. } | Command::NetworkChanged | Command::ProbeConnection => return Pause::Elapsed,
@@ -2546,6 +2554,7 @@ async fn while_connecting_with_timeout<T>(future: impl std::future::Future<Outpu
                     continue;
                 }
                 match command {
+                    Command::AnnouncePresence | Command::Typing { .. } => {},
                     Command::Send { recipient_device, body } => queue_offline(store, sink, &recipient_device, &body),
                     Command::Disconnect => {
                         sink(Event::Disconnected { reason: "by request".into() });
@@ -2756,11 +2765,6 @@ async fn pump(
         // должен. Значит, обновить строку способен только тот, у кого имя
         // есть, то есть клиент, и делает он это молча при первом же заходе
         // после обновления. Один раз: отметка лежит рядом с самим именем.
-
-        // Объявляемся тем, кому это разрешено правилом «сейчас в сети».
-        if let Err(err) = announce_presence(&mut socket, store, mls, sink, &mut live.outbox).await {
-            fail(sink, "presence", &err.to_string());
-        }
 
         // То, что не ушло из-за обрыва. Досылаем до всего остального: порядок
         // сообщений для человека важнее, чем свежесть.
@@ -3098,7 +3102,15 @@ async fn pump(
                         encrypt_and_send(&mut socket,store,mls,sink,&group_id,PendingSend{device,body:signal.body(),stored:true},&mut live.outbox,None).await?;
                         sink(Event::CallStatus{peer_device:recipient_device,call_id:id,status:"checking".into()});
                     }
+                    Command::AnnouncePresence => {
+                        if authenticated {
+                            if let Err(err) = announce_presence(&mut socket, store, mls, sink, &mut live.outbox).await {
+                                fail(sink, "presence", &err.to_string());
+                            }
+                        }
+                    }
                     Command::Typing { recipient_device, active } => {
+                        if !authenticated { continue; }
                         // Человек печатает: сообщение вот-вот уйдёт. Готовим
                         // сокеты и билеты сейчас, а не после нажатия «Отправить».
                         if active && live.require_anonymous && authenticated && greeting.sealed_sender {
@@ -3982,10 +3994,14 @@ async fn on_envelope(
                         }
                     }
                     Some(Control::Typing(active)) => {
-                        sink(Event::PeerTyping { peer_device: device.clone(), active });
+                        if fresh_activity(envelope.server_ts, 8_000) {
+                            sink(Event::PeerTyping { peer_device: device.clone(), active });
+                        }
                     }
                     Some(Control::Online) => {
-                        sink(Event::PeerOnline { peer_device: device.clone() });
+                        if fresh_activity(envelope.server_ts, 75_000) {
+                            sink(Event::PeerOnline { peer_device: device.clone() });
+                        }
                     }
                     Some(Control::Group { title, kind, owner }) => {
                         // Название присылает тот, кто позвал. Верить ему на слово
@@ -4007,6 +4023,28 @@ async fn on_envelope(
                 // Control frames advance the receive ratchet too. ACK only
                 // after that state is durable, including unknown extensions.
                 store.save_mls(&mls.signer_public(),&mls.snapshot())?;
+                return send(socket, proto::ack_frame(&envelope.id)).await;
+            }
+            // Legacy clients send read receipts as OBS1 content. Bind each to the
+            // authenticated sender and thread, without adding hidden chat messages.
+            if let Some(value) = content_json(&text).filter(|v| v["type"] == "read") {
+                let thread = store.thread_of(&group_id)?;
+                let ids: Vec<_> = value["ids"].as_array().into_iter().flatten()
+                    .filter_map(|v| v.as_str()).filter(|id| !id.is_empty() && id.len() <= 128)
+                    .take(512).collect();
+                let personal = store.group(&group_id)?.is_none()
+                    && matches!(mls.members(&group_id), Ok(members) if members.len() == 2);
+                store.atomic(|| {
+                    if personal {
+                        for id in &ids {
+                            crate::delivery::read(store, &thread, id, &sender_device)?;
+                        }
+                    }
+                    store.save_mls(&mls.signer_public(), &mls.snapshot())
+                })?;
+                if personal {
+                    for id in ids { emit_delivery(store, sink, &thread, id)?; }
+                }
                 return send(socket, proto::ack_frame(&envelope.id)).await;
             }
             // В канале пишет только владелец. Это соглашение клиентов, а не
@@ -4526,7 +4564,9 @@ fn queue_private_message(store: &Store, mls: &mut Mls, group_id: &[u8], waiting:
             client_ref, device: waiting.device, conversation: thread, logical_id, ciphertext,
             kind: if ephemeral { crate::anon_queue::Kind::Ephemeral } else if control {
                 crate::anon_queue::Kind::Essential } else { crate::anon_queue::Kind::Message },
-            expires_at: Some(now + if matches!(crate::access::parse_signal(&waiting.body),Some(crate::access::Control::Call(_))) { crate::calls::TTL_MS } else if ephemeral { 15_000 } else { i64::from(DEFAULT_TTL_SEC) * 1000 }),
+            expires_at: Some(now + if matches!(crate::access::parse_signal(&waiting.body),Some(crate::access::Control::Call(_))) { crate::calls::TTL_MS } else if matches!(crate::access::parse_signal(&waiting.body), Some(crate::access::Control::Typing(_))) { 5_000 }
+                else if activity_rule(&waiting.body) == Some("read_receipts") { 300_000 }
+                else if ephemeral { 15_000 } else { i64::from(DEFAULT_TTL_SEC) * 1000 }),
         })?;
         forget_send(store,waiting)
     });
@@ -5638,6 +5678,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn activity_crosses_a_private_channel_only_when_allowed_and_fresh() {
+        use tokio_tungstenite::tungstenite::protocol::Role;
+        let a = TempStore::new("activity-sender");
+        let b = TempStore::new("activity-viewer");
+        let (credentials, mut alice, mut bob, device, group) = established_pair(&a.0);
+        b.0.set_conversation(&credentials.device.public(), &group).unwrap();
+        let (pipe, _reader) = tokio::io::duplex(8192);
+        let stream: Box<dyn NetworkStream> = Box::new(pipe);
+        let mut socket = WebSocketStream::from_raw_socket(MaybeTlsStream::Plain(stream), Role::Client, None).await;
+        let (events, rx) = std::sync::mpsc::channel();
+        let sink: EventSink = Arc::new(move |e| { let _ = events.send(e); });
+        let mut outbox = Vec::new();
+        let peer = hex::encode(device);
+        let mut privacy = crate::privacy::Privacy::default();
+        for allow in [false, true] {
+            if allow {
+                privacy.presence.scope = crate::privacy::Scope::Everyone;
+                privacy.typing.scope = crate::privacy::Scope::Everyone;
+                a.0.save_setting(PRIVACY_KEY, &serde_json::to_vec(&privacy).unwrap()).unwrap();
+            }
+            announce_presence(&mut socket, &a.0, &mut alice, &sink, &mut outbox).await.unwrap();
+            for active in [true, false, true] {
+                send_typing(&mut socket, &a.0, &mut alice, &sink, &peer, active, &mut outbox).await.unwrap();
+            }
+            if !allow { assert!(crate::anon_queue::load(&a.0).unwrap().is_empty()); }
+        }
+        let queued = crate::anon_queue::load(&a.0).unwrap();
+        assert_eq!(queued.len(), 4);
+        for (i, item) in queued.iter().enumerate() {
+            let at = now_millis() - if i == 3 { 90_000 } else { 0 };
+            let mut frame = vec![i as u8; ID_LEN];
+            frame.extend_from_slice(&at.to_be_bytes());
+            frame.extend_from_slice(&item.ciphertext);
+            on_envelope(&mut socket, &frame, &b.0, &mut bob, &sink, &mut crate::calls::Pending::default()).await.unwrap();
+        }
+        let sender = hex::encode(credentials.device.public());
+        let activity: Vec<_> = rx.try_iter().filter_map(|event| match event {
+            Event::PeerOnline { peer_device } if peer_device == sender => Some("online"),
+            Event::PeerTyping { peer_device, active } if peer_device == sender =>
+                Some(if active { "typing" } else { "stopped" }),
+            _ => None,
+        }).collect();
+        assert_eq!(activity, vec!["online", "typing", "stopped"]);
+        assert!(b.0.list_messages(&group, 10, None).unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn peer_receipt_is_encrypted_optional_and_survives_a_late_server_ack() {
         use tokio_tungstenite::tungstenite::protocol::Role;
         let alice_store = TempStore::new("receipt-alice");
@@ -5669,6 +5756,16 @@ mod tests {
         assert_eq!(crate::delivery::state(&alice_store.0, &thread, "m1").unwrap().as_deref(), Some("delivered"));
         crate::anon_queue::acknowledge(&alice_store.0, &message.client_ref).unwrap();
         assert_eq!(crate::delivery::state(&alice_store.0, &thread, "m1").unwrap().as_deref(), Some("delivered"));
+        let peer = credentials.device.public();
+        let read = "\u{2063}OBS1:{\"v\":1,\"type\":\"read\",\"ids\":[\"m1\",\"unknown\"]}";
+        queue_private_message(&bob_store.0, &mut bob, &group,
+            &PendingSend { device: peer, body: read.into(), stored: false }).unwrap();
+        let packet = crate::anon_queue::load(&bob_store.0).unwrap().pop().unwrap();
+        on_envelope(&mut socket, &envelope_body(3, &packet.ciphertext), &alice_store.0, &mut alice, &sink, &mut crate::calls::Pending::default()).await.unwrap();
+        let reopened = Store::open(&alice_store.1, b"pw").unwrap();
+        assert_eq!(crate::delivery::state(&reopened, &thread, "m1").unwrap().as_deref(), Some("read"));
+        assert_eq!(crate::delivery::state(&reopened, &thread, "unknown").unwrap(), None);
+        assert_eq!(reopened.list_messages(&thread, 10, None).unwrap().len(), 1);
     }
 
     #[test]

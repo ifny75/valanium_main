@@ -151,6 +151,8 @@ pub enum Command {
     CallMute { call_id: String, muted: bool },
     CallAudio { call_id: String, data: String, #[serde(default)] captured_at: Option<i64> },
     Typing { recipient_device: String, active: bool },
+    /// A visible, unlocked client renews its presence. Never queue while offline.
+    AnnouncePresence,
     /// Прочитать, кому позволено писать. Работает без подключения.
     AccessGet,
     /// Сменить политику. Требует подключения: её проверяет сервер.

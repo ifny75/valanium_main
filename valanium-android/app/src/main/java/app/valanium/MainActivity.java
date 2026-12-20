@@ -674,7 +674,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     protected void onStart() {
         super.onStart();
         if(appUpdates!=null)appUpdates.resume();
-        if(currentPeer!=null)refreshPeerActivity();
+        refreshPeerActivity();
         try {
             if (ValaniumService.isSigningOut()) return;
             if (!ValaniumService.core().isOpen()) { autoOpenDatabase(); return; }
@@ -706,6 +706,9 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
         if(appUpdates!=null)appUpdates.pause();
+        stopTyping();
+        ui.removeCallbacks(presencePulse);
+        ui.removeCallbacks(checkVisibleReads);
         ui.removeCallbacks(activityExpiry);
         peerTypingUntil.clear();
         for(Runnable timeout:callProbeTimeouts.values())ui.removeCallbacks(timeout);callProbeTimeouts.clear();
@@ -1159,6 +1162,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             @Override public void onScroll(android.widget.AbsListView view, int first,
                     int visible, int total) {
                 updateScrollToBottom(first, visible, total);
+                scheduleVisibleReads();
                 if (!messagePagingEnabled || currentPeer == null || first > 3) return;
                 String conversation = conversations.get(currentPeer);
                 if (conversation != null) loadOlder(conversation);
@@ -2748,6 +2752,8 @@ public final class MainActivity extends Activity implements Events.Listener {
 
     private void authorizeForeground() {
         foregroundAuthorized = true;
+        renewPresence();
+        scheduleVisibleReads();
         backgroundedAt = -1L;
         Events.subscribe(this);
         startEventDelivery();
@@ -3006,6 +3012,26 @@ public final class MainActivity extends Activity implements Events.Listener {
      * MLS. Раз в четыре секунды достаточно, чтобы надпись не гасла.
      */
     private long typingSentAt;
+    private String typingRecipient;
+    private final Runnable typingTimeout = this::stopTyping;
+
+    private void stopTyping() {
+        ui.removeCallbacks(typingTimeout);
+        if (typingRecipient != null && deliveryOnline && permits("typing", typingRecipient)) {
+            submit(Commands.typing(typingRecipient, false));
+        }
+        typingRecipient = null;
+        typingSentAt = 0;
+    }
+
+    private final Runnable presencePulse = this::renewPresence;
+
+    private void renewPresence() {
+        ui.removeCallbacks(presencePulse);
+        if (!foregroundAuthorized || !deliveryOnline || privacy == null) return;
+        submit(Commands.announcePresence());
+        ui.postDelayed(presencePulse, 60_000);
+    }
 
     /**
      * Поле под верхней полосой работает и поиском, и добавлением.
@@ -3076,12 +3102,19 @@ public final class MainActivity extends Activity implements Events.Listener {
                         action.animate().alpha(1f).setDuration(120).start();
                     }
                 }
-                if (currentPeer == null || s.length() == 0) return;
-                if (!permits("typing", currentPeer)) return;
-                long now = System.currentTimeMillis();
-                if (now - typingSentAt < 4000) return;
-                typingSentAt = now;
-                submit(Commands.typing(currentPeer, true));
+                if (!hasText || currentPeer == null || !deliveryOnline || !foregroundAuthorized
+                        || currentScreen != screenConversation || !permits("typing", currentPeer)) {
+                    stopTyping();
+                    return;
+                }
+                long now = SystemClock.elapsedRealtime();
+                if (!currentPeer.equals(typingRecipient) || now - typingSentAt >= 3000) {
+                    typingSentAt = now;
+                    typingRecipient = currentPeer;
+                    submit(Commands.typing(currentPeer, true));
+                }
+                ui.removeCallbacks(typingTimeout);
+                ui.postDelayed(typingTimeout, 4200);
             }
         });
         findViewById(R.id.send).setVisibility(View.GONE);
@@ -3121,6 +3154,35 @@ public final class MainActivity extends Activity implements Events.Listener {
         } catch (Exception ignored) {}
         try { return new JSONObject().put("type", "text").put("text", body == null ? "" : body); }
         catch (Exception impossible) { return new JSONObject(); }
+    }
+
+    private final Runnable checkVisibleReads = this::markVisibleRead;
+
+    private void scheduleVisibleReads() {
+        ui.removeCallbacks(checkVisibleReads);
+        if (foregroundAuthorized && currentScreen == screenConversation) {
+            ui.postDelayed(checkVisibleReads, 180);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && messagesList != null) scheduleVisibleReads();
+    }
+
+    private void markVisibleRead() {
+        if (!foregroundAuthorized || !hasWindowFocus() || !deliveryOnline || currentPeer == null
+                || currentScreen != screenConversation || messageListAdapter == null
+                || !messagesList.isShown() || !permits("read_receipts", currentPeer)) return;
+        Set<String> ids = new HashSet<>();
+        int last = Math.min(messagesList.getLastVisiblePosition(), messageListAdapter.getCount() - 1);
+        for (int i = Math.max(0, messagesList.getFirstVisiblePosition()); i <= last; i++) {
+            TimelineItem item = messageListAdapter.getItem(i);
+            if (!item.separator && !item.outgoing && item.callKind == null && !TextUtils.isEmpty(item.id)) {
+                ids.add(item.id);
+            }
+        }
+        sendRead(currentPeer, ids);
     }
 
     private void sendRead(String peer, Set<String> ids) {
@@ -3268,6 +3330,8 @@ public final class MainActivity extends Activity implements Events.Listener {
                 break;
             case "authenticated":
                 deliveryOnline = true;
+                renewPresence();
+                scheduleVisibleReads();
                 if (messageListAdapter != null) messageListAdapter.notifyDataSetChanged();
                 admin = event.optBoolean("admin");
                 findViewById(R.id.admin_group).setVisibility(admin ? View.VISIBLE : View.GONE);
@@ -3288,6 +3352,11 @@ public final class MainActivity extends Activity implements Events.Listener {
                 break;
             case "disconnected":
                 deliveryOnline = false;
+                ui.removeCallbacks(presencePulse);
+                peerOnlineUntil.clear();
+                peerTypingUntil.clear();
+                refreshPeerActivity();
+                stopTyping();
                 if (messageListAdapter != null) messageListAdapter.notifyDataSetChanged();
                 setStatus(getString(R.string.status_reconnecting));
                 break;
@@ -3335,7 +3404,10 @@ public final class MainActivity extends Activity implements Events.Listener {
                 break;
             case "privacy_maximized":
             case "privacy":
+                String previousPresence = privacy == null ? "" : privacy.optString("presence");
                 privacy = event.optJSONObject("privacy");
+                if (privacy != null && !previousPresence.equals(privacy.optString("presence"))) renewPresence();
+                scheduleVisibleReads();
                 if (screenPrivacySection.getVisibility() == View.VISIBLE) renderPrivacy();
                 if (maximumPrivacyPending && "privacy_maximized".equals(event.optString("type"))) {
                     maximumPrivacyPending = false;
@@ -3381,7 +3453,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 refreshPeerActivity();
                 break;
             case "peer_online":
-                peerOnlineUntil.put(event.optString("peer_device"), android.os.SystemClock.elapsedRealtime()+300000);
+                peerOnlineUntil.put(event.optString("peer_device"), SystemClock.elapsedRealtime()+100_000);
                 refreshPeerActivity();
                 break;
             case "edited":
@@ -3560,8 +3632,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         renderPeers();
         if (opened) {
             addBubble(body, false, normalizeTimestamp(event.optLong("server_ts")));
-            String id = content.optString("id");
-            if (!id.isEmpty()) sendRead(peer, java.util.Collections.singleton(id));
+            scheduleVisibleReads();
         }
     }
 
@@ -3618,7 +3689,6 @@ public final class MainActivity extends Activity implements Events.Listener {
 
         // Ядро отдаёт новейшие первыми — на экране порядок обратный.
         List<TimelineItem> fresh = new ArrayList<>();
-        Set<String> incoming = new HashSet<>();
         String freshDay = null;
         for (int i = items.length() - 1; i >= 0; i--) {
             JSONObject item = items.optJSONObject(i);
@@ -3635,9 +3705,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             boolean outgoing = item.optBoolean("outgoing");
             String id = content.optString("id");
             fresh.add(TimelineItem.message(item.optString("body"), outgoing, timestamp, id));
-            if (!outgoing && !id.isEmpty()) {
-                incoming.add(id);
-            }
         }
         // A freshly started conversation inherits the optimistic page, so its first
         // history page can repeat messages already shown; keep the cached copy.
@@ -3683,7 +3750,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 messagePagingEnabled = true;
             });
         }
-        sendRead(currentPeer, incoming);
+        scheduleVisibleReads();
     }
 
     private void onProfile(JSONObject event) {
@@ -4007,8 +4074,13 @@ public final class MainActivity extends Activity implements Events.Listener {
             });
             return row;
         }
-        holder.subtitle.setText(previewText(preview));
-        int media = preview == null ? 0 : preview.call ? R.drawable.ic_messenger_phone
+        long now = SystemClock.elapsedRealtime();
+        boolean typing = peerTypingUntil.getOrDefault(peer, 0L) > now;
+        boolean online = peerOnlineUntil.getOrDefault(peer, 0L) > now;
+        holder.subtitle.setText(typing ? getString(R.string.typing) : previewText(preview));
+        if (typing) holder.subtitle.setTextColor(accentColor());
+        holder.time.setTextColor(online ? getColor(R.color.valanium_green) : dimText());
+        int media = typing || preview == null ? 0 : preview.call ? R.drawable.ic_messenger_phone
                 : getString(R.string.preview_image).equals(preview.text)
                 ? R.drawable.ic_messenger_photo : getString(R.string.preview_voice).equals(preview.text)
                 ? R.drawable.ic_messenger_audio : 0;
@@ -4018,7 +4090,7 @@ public final class MainActivity extends Activity implements Events.Listener {
             icon.setBounds(0, 0, dp(14), dp(14));
         }
         holder.subtitle.setCompoundDrawablesRelative(icon, null, null, null);
-        holder.time.setText(previewTime(preview));
+        holder.time.setText((online ? "●  " : "") + previewTime(preview));
         if (preview != null && preview.unread > 0) {
             holder.badge.setVisibility(View.VISIBLE);
             holder.badge.setText(preview.unread > 99 ? "99+" : String.valueOf(preview.unread));
@@ -4074,7 +4146,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             if (!old.separator) known.add(TextUtils.isEmpty(old.id)
                     ? old.body + "@" + old.timestamp : old.id);
         }
-        Set<String> incoming = new HashSet<>();
         boolean changed = false;
         for (int i = items.length() - 1; i >= 0; i--) {
             JSONObject item = items.optJSONObject(i);
@@ -4091,7 +4162,6 @@ public final class MainActivity extends Activity implements Events.Listener {
             if (!known.add(key)) continue;
             boolean outgoing = item.optBoolean("outgoing");
             entry.timeline.add(TimelineItem.message(body, outgoing, timestamp, id));
-            if (!outgoing && !id.isEmpty()) incoming.add(id);
             changed = true;
         }
         if (!changed) return;
@@ -4113,7 +4183,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                     >= messageListAdapter.getCount() - 2;
             submitTimeline(entry);
             if (atLatest) messagesList.post(() -> scrollToLatest(false));
-            sendRead(currentPeer, incoming);
+            scheduleVisibleReads();
         }
     }
 
@@ -4224,6 +4294,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void show(View screen) {
+        if (screen != screenConversation && typingRecipient != null) stopTyping();
         if (screen == screenSettings) renderSettingsSummary();
         if(screen==screenEntry && callUi!=null)callUi.reset();
         if (screen != currentScreen && sheet != null) sheet.dismiss();
@@ -4231,7 +4302,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (selectionMode != null && screen != currentScreen) selectionMode.finish();
         currentScreen = screen;
         if(chatWallpaperLayer!=null)chatWallpaperLayer.setVisibility(screen==screenConversation?View.VISIBLE:View.GONE);
-        if (screen == screenConversation) composer.requestFocus();
+        if (screen == screenConversation) { composer.requestFocus(); scheduleVisibleReads(); }
         else if (getCurrentFocus() == composer || getCurrentFocus() == newPeer) {
             View input = getCurrentFocus();
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
@@ -4614,6 +4685,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void selectPeer(String peer) {
+        stopTyping();
         if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
         // Позицию покидаемой беседы запоминаем: вернуться в середину переписки
@@ -4697,18 +4769,25 @@ public final class MainActivity extends Activity implements Events.Listener {
     private final Map<String,Long> peerOnlineUntil = new java.util.HashMap<>();
     private final Runnable activityExpiry = this::refreshPeerActivity;
     private void refreshPeerActivity() {
+        long now = SystemClock.elapsedRealtime();
+        peerTypingUntil.values().removeIf(until -> until <= now);
+        peerOnlineUntil.values().removeIf(until -> until <= now);
+        ui.removeCallbacks(activityExpiry);
+        long next = Long.MAX_VALUE;
+        for (long until : peerOnlineUntil.values()) next = Math.min(next, until);
+        for (long until : peerTypingUntil.values()) next = Math.min(next, until);
+        if (next != Long.MAX_VALUE) ui.postDelayed(activityExpiry, next - now + 1);
+        if (chatListAdapter != null) chatListAdapter.notifyDataSetChanged();
         if (currentPeer == null) return;
-        long now=android.os.SystemClock.elapsedRealtime();
         boolean typing=peerTypingUntil.getOrDefault(currentPeer,0L)>now;
         boolean online=peerOnlineUntil.getOrDefault(currentPeer,0L)>now;
         TypingIndicator dots=findViewById(R.id.peer_typing_dots);
         dots.setColor(accentColor());dots.setVisibility(typing?View.VISIBLE:View.GONE);
         TextView label=findViewById(R.id.peer_state);
-        label.setText(typing ? getString(R.string.typing) : online ? I18n.t("● В сети недавно") : "");
+        label.setText(typing ? getString(R.string.typing) : online ? I18n.t("● В сети") : "");
         label.setTextColor(online && !typing && !"light".equals(themeName()) ? getColor(R.color.valanium_green) : mutedText());
         label.setContentDescription(label.getText());
-        ui.removeCallbacks(activityExpiry);
-        if(typing||online)ui.postDelayed(activityExpiry,1000);
+
     }
 
     private void updateConversationHeader(String peer) {
@@ -5026,16 +5105,20 @@ public final class MainActivity extends Activity implements Events.Listener {
             int color = outgoing ? outgoingMeta() : mutedText();
             delivery.setTextColor(color);
             delivery.setTypeface(getResources().getFont(R.font.inter_regular));
-            delivery.setTextSize(9);
+            delivery.setTextSize(10);
             delivery.setMaxWidth(maxWidth);
             delivery.setIncludeFontPadding(false);
-            delivery.setTag(R.id.base_text_size_tag, 9f);
+            delivery.setTag(R.id.base_text_size_tag, 10f);
             delivery.setText(time);
             if (outgoing && !id.isEmpty()) {
                 delivery.setTag("delivery");
                 boolean read = readIds.contains(id);
                 String state = deliveryStates.get(deliveryKey(conversations.get(peer), id));
+                read = read || "read".equals(state);
                 String label = DeliveryStatus.label(state, deliveryOnline, read);
+                if (read || "delivered".equals(state)) {
+                    delivery.setText(time + "  " + (read ? I18n.t("Прочитано") : I18n.t("Доставлено")));
+                }
                 delivery.setContentDescription((time + " " + label).trim());
                 int icon = read ? R.drawable.ic_messenger_check
                         : "delivered".equals(state) ? R.drawable.ic_double_tick
@@ -5045,7 +5128,7 @@ public final class MainActivity extends Activity implements Events.Listener {
                 if (icon != 0) {
                     Drawable status = getDrawable(icon).mutate();
                     status.setTint(color);
-                    int size = dp(read ? 9 : 11);
+                    int size = dp(11);
                     status.setBounds(0, 0, size, size);
                     delivery.setCompoundDrawablesRelative(null, null, status, null);
                     delivery.setCompoundDrawablePadding(dp(2));

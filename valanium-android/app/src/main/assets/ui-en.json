@@ -369,5 +369,8 @@
   "Проверьте код и Wi-Fi на обоих устройствах. Если сеть блокирует поиск, используйте QR.": "Check the code and Wi-Fi on both devices. If your network blocks discovery, scan the QR.",
   "Сверьте код на обоих экранах. Подтвердите только при полном совпадении.": "Compare the codes on both screens. Confirm only if they match exactly.",
   "Сканировать QR старой версии": "Scan QR from an older version",
-  "Профиль": "Profile"
+  "Профиль": "Profile",
+  "● В сети": "● Online",
+  "Прочитано": "Read",
+  "Доставлено": "Delivered"
 }
