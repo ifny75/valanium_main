@@ -580,10 +580,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         ViewGroup dataParent = (ViewGroup)dataClear.getParent().getParent();
         dataParent.addView(pairingUi.controls());
         Button pairEntry = new Button(this, null, 0, R.style.Valanium_Button_Dark); pairEntry.setAllCaps(false);
-        pairEntry.setText(I18n.t("Подключить аккаунт с другого устройства"));
+        pairEntry.setText(I18n.t("Войти по QR или коду"));
         pairEntry.setMinimumHeight(dp(48));
         pairEntry.setPadding(dp(14), dp(10), dp(14), dp(10));
         pairEntry.setOnClickListener(v -> pairingUi.open());
+        findViewById(R.id.profile_link_device).setOnClickListener(v -> pairingUi.open());
         ((ViewGroup)findViewById(R.id.entry_submit).getParent()).addView(pairEntry);
         findViewById(R.id.copy_chat_code).setOnClickListener(v -> copyChatCode());
         findViewById(R.id.open_chat_settings).setOnClickListener(v -> open(screenChatSettings));
@@ -3459,7 +3460,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         setMyDevice(event.optString("device"));
         myIdentityHex = event.optString("identity");
         // Local unlock is sufficient for local UI; network authentication may take time.
-        if (currentScreen == screenBoot) show(screenChat);
+        if (currentScreen == screenBoot || currentScreen == screenEntry) show(screenChat);
         ((TextView) findViewById(R.id.my_identity)).setText(shortHex(myIdentityHex));
         submit(Commands.fingerprint(myIdentityHex));
         submit(Commands.conversations());

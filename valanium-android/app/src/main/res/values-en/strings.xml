@@ -478,4 +478,5 @@
     <string name="profile_save">Save</string>
     <string name="copy_profile_code">Copy code %1$s</string>
     <string name="profile_value_pending">—</string>
+    <string name="pair_device">Link a device</string>
 </resources>

@@ -52,6 +52,12 @@
                 </LinearLayout>
             </LinearLayout>
             <LinearLayout style="@style/Valanium.SettingsGroup" android:tag="settings_group">
+                <LinearLayout android:id="@+id/profile_link_device" style="@style/Valanium.Row">
+                    <ImageView style="@style/Valanium.Row.Icon" android:contentDescription="@null" android:src="@drawable/ic_messenger_plus" />
+                    <TextView style="@style/Valanium.Row.Title" android:text="@string/pair_device" />
+                    <ImageView style="@style/Valanium.Row.End" android:contentDescription="@null" />
+                </LinearLayout>
+                <View style="@style/Valanium.Row.Divider" />
                 <LinearLayout android:id="@+id/open_security" style="@style/Valanium.Row">
                     <ImageView style="@style/Valanium.Row.Icon" android:contentDescription="@null" android:src="@drawable/ic_messenger_lock" />
                     <TextView style="@style/Valanium.Row.Title" android:text="@string/security_section" />

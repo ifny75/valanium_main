@@ -479,4 +479,5 @@
     <string name="profile_save">Сохранить</string>
     <string name="copy_profile_code">Скопировать код %1$s</string>
     <string name="profile_value_pending">—</string>
+    <string name="pair_device">Подключить устройство</string>
 </resources>
