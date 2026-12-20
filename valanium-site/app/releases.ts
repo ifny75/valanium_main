@@ -6,6 +6,6 @@
  * Файлы лежат в /opt/valanium-releases и раздаются nginx по /downloads/.
  */
 export const RELEASES = {
-  windows: { version: '0.13.31', size: '16,3 МБ', file: '/downloads/Valanium-0.13.31.exe' },
-  android: { version: '0.7.33', size: '9,3 МБ', file: '/downloads/Valanium-0.7.33.apk' },
+  windows: { version: '0.13.32', size: '16,3 МБ', file: '/downloads/Valanium-0.13.32.exe' },
+  android: { version: '0.7.34', size: '9,3 МБ', file: '/downloads/Valanium-0.7.34.apk' },
 };
