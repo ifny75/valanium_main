@@ -71,18 +71,12 @@
 
     <TextView style="@style/Valanium.Micro" android:gravity="center" android:text="@string/e2e_note" android:visibility="gone" />
 
-    <LinearLayout android:id="@+id/recording_bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:background="@drawable/recording_pill" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="6dp" android:paddingEnd="6dp" android:paddingBottom="6dp" android:visibility="gone">
-        <View android:id="@+id/recording_dot" android:layout_width="9dp" android:layout_height="9dp" android:background="@drawable/recording_dot" />
-        <TextView android:id="@+id/recording_time" style="@style/Valanium.Device" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="10dp" android:text="0:00" />
-        <Button android:id="@+id/recording_cancel" style="@style/Valanium.Button.Dark.Small" android:minWidth="0dp" android:text="@string/voice_cancel" />
-        <Button android:id="@+id/recording_stop" style="@style/Valanium.Button.Dark.Small" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="@string/voice_send" />
-    </LinearLayout>
-
     <LinearLayout android:id="@+id/reply_bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/card_flat" android:gravity="center_vertical" android:orientation="horizontal" android:padding="9dp" android:visibility="gone">
         <TextView android:id="@+id/reply_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/valanium_muted" android:textSize="11sp" />
         <Button android:id="@+id/reply_cancel" style="@style/Valanium.Segment" android:layout_marginStart="8dp" android:text="@string/cancel" />
     </LinearLayout>
 
+    <FrameLayout android:id="@+id/composer_slot" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/composer_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/composer_pill" android:gravity="center_vertical" android:orientation="horizontal" android:padding="4dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
         <EditText android:id="@+id/composer" android:layout_width="match_parent" android:layout_height="wrap_content" android:autofillHints="" android:background="@null" android:fontFamily="@font/inter_regular" android:hint="@string/secure_message_hint" android:inputType="textMultiLine|textCapSentences" android:maxLines="4" android:minHeight="46dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:textColor="@color/valanium_white" android:textColorHint="@color/valanium_dim" android:textSize="14sp" />
@@ -96,4 +90,23 @@
         <ImageButton android:id="@+id/send" style="@style/Valanium.Icon.Composer" android:layout_marginStart="2dp"
             android:src="@drawable/ic_messenger_send" android:contentDescription="@string/voice_send" android:visibility="gone" />
     </LinearLayout>
+    <LinearLayout android:id="@+id/recording_bar" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_gravity="center" android:minHeight="54dp"
+        android:background="@drawable/composer_pill" android:gravity="center_vertical"
+        android:orientation="horizontal" android:padding="4dp" android:visibility="gone">
+        <ImageButton android:id="@+id/recording_cancel" style="@style/Valanium.Icon.Composer"
+            android:src="@drawable/ic_delete" android:background="@null" android:padding="11dp"
+            android:contentDescription="@string/voice_cancel" />
+        <View android:id="@+id/recording_dot" android:layout_width="7dp" android:layout_height="7dp"
+            android:layout_marginStart="3dp" android:background="@drawable/recording_dot" />
+        <TextView android:id="@+id/recording_time" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginStart="7dp" android:gravity="center"
+            android:fontFamily="@font/inter_medium" android:fontFeatureSettings="tnum" android:textSize="13sp"
+            android:text="0:00" />
+        <FrameLayout android:id="@+id/recording_wave" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_marginHorizontal="12dp" android:layout_height="32dp" />
+        <ImageButton android:id="@+id/recording_stop" style="@style/Valanium.Icon.Composer"
+            android:src="@drawable/ic_messenger_send" android:contentDescription="@string/voice_send" />
+    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

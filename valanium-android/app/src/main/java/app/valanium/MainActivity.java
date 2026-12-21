@@ -378,6 +378,9 @@ public final class MainActivity extends Activity implements Events.Listener {
     private MediaRecorder voiceRecorder;
     private File voiceFile;
     private long voiceStartedAt;
+    private String recordingPeer;
+    private VoiceProgress recordingWave;
+    private final VoiceEnvelope voicePeaks = new VoiceEnvelope();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private View inAppBanner;
     private Runnable dismissBanner;
@@ -701,6 +704,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     protected void onStop() {
         if (sheet != null) sheet.dismiss();
         if (callUi != null) callUi.suspend();
+        if (pairingUi != null) pairingUi.releaseDiscovery();
         if (pairingUi != null) pairingUi.stop();
         if (pickingMessages) finishPicking();
         if (selectionMode != null) selectionMode.finish();
@@ -1510,6 +1514,13 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.thread_divider).setBackgroundColor(line);
         findViewById(R.id.composer_row).setBackground(pill(
                 light ? 0xfff6f7f9 : 0xff1a1a1e, line));
+        recordingBar.setBackground(pill(light ? 0xfff6f7f9 : 0xff1a1a1e,line));
+        recordingTime.setTextColor(themeText());
+        ((ImageView)findViewById(R.id.recording_cancel)).setImageTintList(ColorStateList.valueOf(0xffec5263));
+        ImageView finish = findViewById(R.id.recording_stop);
+        finish.setBackground(pill(accentColor(),0));
+        finish.setImageTintList(ColorStateList.valueOf(outgoingText()));
+        if (recordingWave!=null) recordingWave.setColor(themeText());
         composer.setTextColor(themeText());
         composer.setHintTextColor(dimText());
         boolean composing = findViewById(R.id.send).getVisibility() == View.VISIBLE;
@@ -3306,6 +3317,23 @@ public final class MainActivity extends Activity implements Events.Listener {
     public void onEvent(JSONObject event) {
         if (!foregroundAuthorized) return;
         switch (event.optString("type")) {
+            case "lan_status":
+                if (pairingUi != null) pairingUi.lanState(event.optString("state"));
+                break;
+            case "lan_changed":
+                String syncedChat = event.optString("conversation");
+                if (!syncedChat.isEmpty()) {
+                    String syncedPeer = peerOf(syncedChat);
+                    if (syncedPeer != null) previews.remove(syncedPeer);
+                    ui.removeCallbacks(refreshLinkedChats);
+                    ui.postDelayed(refreshLinkedChats, 180);
+                    pages.remove(syncedChat);
+                    if (syncedChat.equals(conversations.get(currentPeer)) && currentScreen == screenConversation) {
+                        ui.removeCallbacks(refreshLinkedPage);
+                        ui.postDelayed(refreshLinkedPage, 120);
+                    }
+                }
+                break;
             case "pairing":
             case "pairing_found":
                 if (pairingUi != null && foregroundAuthorized) pairingUi.event(event);
@@ -3578,6 +3606,14 @@ public final class MainActivity extends Activity implements Events.Listener {
         toast(code + ": " + I18n.coreMessage(code, event.optString("message")));
     }
 
+    private final Runnable refreshLinkedChats = () -> {
+        if (foregroundAuthorized) submit(Commands.conversations());
+    };
+    private final Runnable refreshLinkedPage = () -> {
+        String chat = conversations.get(currentPeer);
+        if (foregroundAuthorized && currentScreen == screenConversation && !TextUtils.isEmpty(chat)) loadOlder(chat);
+    };
+
     private void onConversations(JSONArray items) {
         if (items == null) return;
         for (int i = 0; i < items.length(); i++) {
@@ -3587,7 +3623,13 @@ public final class MainActivity extends Activity implements Events.Listener {
                 String conversation = item.optString("conversation");
                 conversations.put(peer, conversation);
                 if (profilesSupported) submit(Commands.profileGet(item.optString("peer_device")));
-                if (!conversation.isEmpty() && !previews.containsKey(peer)
+                String latest = item.isNull("last_body") ? "" : item.optString("last_body", "");
+                if (!latest.isEmpty() && !"read".equals(parseContent(latest).optString("type"))) {
+                    ConversationPreview before = previews.get(peer);
+                    long at = normalizeTimestamp(item.optLong("last_at"));
+                    if (before == null || before.timestamp <= at) updatePreview(peer, latest, item.optBoolean("last_outgoing"), at, false);
+                }
+                if (!conversation.isEmpty() && !previews.containsKey(peer) && !(peer.equals(currentPeer) && currentScreen == screenConversation)
                         && previewRequests.add(conversation)) {
                     // Последней записью может быть служебная отметка read.
                     // Берём небольшой хвост и выбираем первое настоящее сообщение.
@@ -4293,6 +4335,7 @@ public final class MainActivity extends Activity implements Events.Listener {
     }
 
     private void show(View screen) {
+        if (screen != screenConversation && voiceRecorder != null) stopRecording(false);
         if (screen != screenConversation && typingRecipient != null) stopTyping();
         if (screen == screenSettings) renderSettingsSummary();
         if(screen==screenEntry && callUi!=null)callUi.reset();
@@ -5812,6 +5855,7 @@ public final class MainActivity extends Activity implements Events.Listener {
         play.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         VoiceProgress track = new VoiceProgress(this, tint);
+        track.bind(content);
         LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(0, dp(30), 1f);
         trackParams.setMarginStart(dp(10));
         trackParams.setMarginEnd(dp(10));
@@ -5993,6 +6037,8 @@ public final class MainActivity extends Activity implements Events.Listener {
     // --- голосовые сообщения ---------------------------------------------------
 
     private void configureVoice() {
+        recordingWave = new VoiceProgress(this,themeText());
+        ((FrameLayout)findViewById(R.id.recording_wave)).addView(recordingWave,new FrameLayout.LayoutParams(-1,-1));
         recordVoice.setOnClickListener(v -> {
             if (voiceRecorder != null) { stopRecording(true); return; }
             if (currentPeer == null) return;
@@ -6007,10 +6053,38 @@ public final class MainActivity extends Activity implements Events.Listener {
         findViewById(R.id.recording_cancel).setOnClickListener(v -> stopRecording(false));
     }
 
+    private void showRecording(boolean recording) {
+        View input = findViewById(R.id.composer_row);
+        View show = recording ? recordingBar : input;
+        View hide = recording ? input : recordingBar;
+        show.animate().cancel();
+        hide.animate().cancel();
+        show.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        hide.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (show.getVisibility()!=View.VISIBLE) {
+            show.setAlpha(0f); show.setTranslationY(dp(7)); show.setScaleX(.965f);
+        }
+        show.setVisibility(View.VISIBLE);
+        long duration = android.animation.ValueAnimator.areAnimatorsEnabled() ? 200 : 0;
+        hide.animate().alpha(0f).translationY(-dp(6)).scaleX(.97f).setDuration(duration*2/3)
+                .withEndAction(() -> hide.setVisibility(hide==input?View.INVISIBLE:View.GONE)).start();
+        show.animate().alpha(1f).translationY(0).scaleX(1f).setDuration(duration)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f)).start();
+        if (recording) {
+            composer.clearFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(composer.getWindowToken(),0);
+            stopTyping();
+        }
+    }
+
     private void startRecording() {
+        if (voiceRecorder!=null || currentPeer==null || currentScreen!=screenConversation) return;
+        stopVoicePlayback();
+        MediaRecorder recorder=null;
         try {
             voiceFile = new File(getCacheDir(), "voice-" + System.currentTimeMillis() + ".m4a");
-            MediaRecorder recorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            recorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     ? new MediaRecorder(this) : new MediaRecorder();
             recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
@@ -6025,26 +6099,34 @@ public final class MainActivity extends Activity implements Events.Listener {
             voiceRecorder = recorder;
         } catch (Exception error) {
             voiceRecorder = null;
+            if (recorder!=null) recorder.release();
+            if (voiceFile!=null) voiceFile.delete();
+            voiceFile=null;
             toast(getString(R.string.voice_failed));
             return;
         }
 
-        voiceStartedAt = System.currentTimeMillis();
+        recordingPeer = currentPeer;
+        voiceStartedAt = SystemClock.elapsedRealtime();
+        voicePeaks.reset();
+        recordingWave.showLive(voicePeaks);
         recordingTime.setText("0:00");
-        recordingBar.setVisibility(View.VISIBLE);
-        recordingBar.setAlpha(0f);
-        recordingBar.animate().alpha(1f).setDuration(160).start();
-        pulseRecordingDot();
-
+        showRecording(true);
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) pulseRecordingDot();
         voiceTicker = new Runnable() {
+            long displayed = 0;
             @Override public void run() {
-                long elapsed = (System.currentTimeMillis() - voiceStartedAt) / 1000;
-                recordingTime.setText(clock(elapsed));
-                if (elapsed >= MAX_VOICE_SEC) { stopRecording(true); return; }
-                ui.postDelayed(this, 250);
+                if (voiceRecorder==null) return;
+                long elapsed = (SystemClock.elapsedRealtime() - voiceStartedAt) / 1000;
+                if (elapsed!=displayed) {recordingTime.setText(clock(elapsed)); displayed=elapsed;}
+                if (elapsed>=MAX_VOICE_SEC) {stopRecording(true);return;}
+                try {voicePeaks.push(voiceRecorder.getMaxAmplitude());}
+                catch (RuntimeException stopped) {stopRecording(false);return;}
+                recordingWave.showLive(voicePeaks);
+                ui.postDelayed(this,VoiceEnvelope.INTERVAL);
             }
         };
-        ui.postDelayed(voiceTicker, 250);
+        voiceTicker.run();
     }
 
     private void pulseRecordingDot() {
@@ -6061,9 +6143,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         if (recorder == null) return;
         voiceRecorder = null;
         if (voiceTicker != null) ui.removeCallbacks(voiceTicker);
-        recordingBar.setVisibility(View.GONE);
-
-        long millis = System.currentTimeMillis() - voiceStartedAt;
+        findViewById(R.id.recording_dot).animate().cancel();
+        showRecording(false);
+        String peer = recordingPeer;
+        recordingPeer = null;
+        long millis = SystemClock.elapsedRealtime() - voiceStartedAt;
         boolean captured;
         try {
             recorder.stop();
@@ -6078,14 +6162,15 @@ public final class MainActivity extends Activity implements Events.Listener {
 
         File file = voiceFile;
         voiceFile = null;
-        if (!keep || !captured || millis < 600 || file == null || !file.exists()) {
+        if (!keep || !captured || millis < 600 || file == null || !file.exists() || !TextUtils.equals(peer,currentPeer)) {
+            voicePeaks.reset();
             if (file != null) file.delete();
             return;
         }
-        sendVoice(file, Math.round(millis / 1000f), currentPeer);
+        sendVoice(file, Math.round(millis / 1000f), peer, voicePeaks.finish());
     }
 
-    private void sendVoice(File file, int seconds, String peer) {
+    private void sendVoice(File file, int seconds, String peer, byte[] peaks) {
         new Thread(() -> {
             try {
                 byte[] bytes = new byte[(int) file.length()];
@@ -6099,9 +6184,12 @@ public final class MainActivity extends Activity implements Events.Listener {
                 }
                 String data = Base64.encodeToString(bytes, Base64.NO_WRAP);
                 if (data.length() > 700_000) throw new IOException("voice too large");
-                String body = encodeVoice(logicalId(), data, seconds);
-                submit(Commands.send(peer, body));
-                runOnUiThread(() -> addBubble(body, true));
+                String body = encodeVoice(logicalId(), data, seconds, peaks);
+                runOnUiThread(() -> {
+                    if (!foregroundAuthorized || ValaniumService.isSigningOut()) return;
+                    submit(Commands.send(peer, body));
+                    if (peer.equals(currentPeer)) addBubble(body, true);
+                });
             } catch (Exception error) {
                 runOnUiThread(() -> toast(getString(R.string.voice_too_long)));
             } finally {
@@ -6110,10 +6198,11 @@ public final class MainActivity extends Activity implements Events.Listener {
         }, "valanium-voice").start();
     }
 
-    private static String encodeVoice(String id, String data, int seconds) {
+    private static String encodeVoice(String id, String data, int seconds, byte[] peaks) {
         try {
             JSONObject value = new JSONObject().put("v", 1).put("type", "voice").put("id", id)
-                    .put("mime", "audio/mp4").put("data", data).put("duration", seconds);
+                    .put("mime", "audio/mp4").put("data", data).put("duration", seconds)
+                    .put("waveform", Base64.encodeToString(peaks, Base64.NO_WRAP));
             return CONTENT_PREFIX + value;
         } catch (Exception impossible) {
             return "";
@@ -6384,6 +6473,8 @@ public final class MainActivity extends Activity implements Events.Listener {
             case "voice": return getString(R.string.preview_voice);
             default:
                 String text = content.optString("text").trim();
+                // Never send an entire imported document into Android's single-line layout.
+                if (text.length()>240) text=text.substring(0,Character.isHighSurrogate(text.charAt(239))?239:240)+"…";
                 return text.isEmpty() ? getString(R.string.preview_message) : text;
         }
     }

@@ -23,6 +23,39 @@ final class PairingUi {
     private final Host host;
     private final android.content.SharedPreferences prefs;
     private boolean identity, running, offered;
+    private TextView syncState;
+    private String lastState = "unlinked";
+    private android.net.wifi.WifiManager.MulticastLock discoveryLock;
+
+    private boolean syncEnabled() { return prefs.getBoolean("lan_sync", true); }
+    private void updateSync() {
+        command("lan_sync", "enabled", identity && syncEnabled());
+        lanState(lastState);
+    }
+    void lanState(String state) {
+        lastState = state;
+        boolean active = identity && syncEnabled();
+        boolean searching = active && "searching".equals(state);
+        if (syncState != null) syncState.setText(I18n.t(!active ? "Синхронизация выключена"
+                : "connected".equals(state) ? "Подключено · чаты синхронизируются"
+                : searching ? "Поиск связанного устройства в локальной сети…"
+                : "Подключите устройство по QR для синхронизации"));
+        try {
+            if (searching && host.ready() && discoveryLock == null) {
+                android.net.wifi.WifiManager wifi = activity.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+                if (wifi != null) {
+                    discoveryLock = wifi.createMulticastLock("valanium:linked");
+                    discoveryLock.setReferenceCounted(false);
+                    discoveryLock.acquire();
+                }
+            } else if (!searching) releaseDiscovery();
+        } catch (RuntimeException unavailable) { releaseDiscovery(); }
+    }
+    void releaseDiscovery() {
+        try { if (discoveryLock != null && discoveryLock.isHeld()) discoveryLock.release(); }
+        catch (RuntimeException ignored) {}
+        discoveryLock = null;
+    }
     private String session = "", qr = "", pendingQr = "";
     private AlertDialog dialog, proposal;
     private TextView status, codeLabel;
@@ -47,6 +80,7 @@ final class PairingUi {
     }
     void status(boolean hasIdentity) {
         identity = hasIdentity;
+        updateSync();
         if (!pendingQr.isEmpty() && host.ready()) {
             String value = pendingQr;
             pendingQr = "";
@@ -85,6 +119,18 @@ final class PairingUi {
             prefs.edit().putBoolean("pairing_discovery", enabled).apply();
             if (!enabled) stop(); else status(identity);
         }); controls.addView(automatic);
+        Switch sync = new Switch(activity);
+        sync.setText(I18n.t("Синхронизировать чаты в локальной сети"));
+        sync.setTextSize(14); sync.setPadding(0,(int)(12*d),0,0);
+        sync.setChecked(syncEnabled());
+        sync.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("lan_sync",checked).apply();
+            updateSync();
+        });
+        controls.addView(sync);
+        syncState = new TextView(activity, null, 0, R.style.Valanium_Micro);
+        syncState.setPadding(0,(int)(6*d),0,0);
+        controls.addView(syncState);
         return controls;
     }
     void open() { showDialog(); }
@@ -133,12 +179,7 @@ final class PairingUi {
                 options.removeAllViews();
                 options.setVisibility(android.view.View.GONE);
                 if (internet) {
-                    status.setText(I18n.t("Соединяем устройства через интернет…"));
-                    try {
-                        host.send(new JSONObject().put("type", "pairing_online").put("sending", identity)
-                                .put("onion", !"auto".equals(prefs.getString("transport", "onion")))
-                                .put("qr", invitation).toString());
-                    } catch (Exception error) { fail(); }
+                    connectOnline(invitation);
                     return;
                 }
                 status.setText(I18n.t("Ищем устройство в этой сети…"));
@@ -158,6 +199,31 @@ final class PairingUi {
             options.setAlpha(0f);
             options.animate().alpha(1f).setDuration(180).start();
         }
+    }
+
+    private void connectOnline(String invitation) {
+        AlertDialog owner = dialog;
+        boolean onion = !"auto".equals(prefs.getString("transport", "onion"));
+        status.setText(I18n.t(onion ? "Подключаем Tor…" : "Соединяем устройства через интернет…"));
+        new Thread(() -> {
+            boolean ready = !onion;
+            if (onion) {
+                try {
+                    String address = app.valanium.core.Core.startTor(new java.io.File(activity.getFilesDir(),"tor").getAbsolutePath());
+                    ready = address != null && !address.isEmpty();
+                } catch (RuntimeException ignored) {}
+            }
+            boolean connected = ready;
+            activity.runOnUiThread(() -> {
+                if (owner == null || owner != dialog || !host.ready()) return;
+                if (!connected) { fail(); status.setText(I18n.t("Tor недоступен. Проверьте подключение и повторите.")); return; }
+                status.setText(I18n.t("Соединяем устройства через интернет…"));
+                try {
+                    host.send(new JSONObject().put("type","pairing_online").put("sending",identity)
+                            .put("onion",onion).put("qr",invitation).toString());
+                } catch (Exception error) { fail(); }
+            });
+        }, "pairing-route").start();
     }
 
     private void confirmTransfer() {
@@ -288,7 +354,7 @@ final class PairingUi {
             dialog = null; session = ""; running = false;
             send("pairing_cancel");
         });
-        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         dialog.show();
 
     }
