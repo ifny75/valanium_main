@@ -36,14 +36,14 @@ h1,h2,p{margin-top:0}.boot-card,.entry-card{position:relative;z-index:1;width:mi
 .sidebar-bottom{margin-top:auto;padding:9px;border-top:1px solid var(--line)}.identity-row,.profile-row{width:100%;border:0;background:transparent;text-align:left}.identity-row{display:grid;grid-template-columns:36px 1fr;align-items:center;gap:10px;padding:8px 9px;border-radius:10px}.identity-row:hover,.profile-row:hover{background:var(--surface)}.identity-icon{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;color:var(--muted)}.identity-row small,.profile-copy small{display:block;color:var(--muted);font-size:9.5px}.identity-row code{display:block;max-width:205px;margin-top:2px;overflow:hidden;color:var(--text);font:10.5px/1.4 "Inter UI",sans-serif;text-overflow:ellipsis;white-space:nowrap}.profile-row{display:grid;grid-template-columns:39px 1fr auto;align-items:center;gap:10px;margin-top:3px;padding:8px 9px;border-radius:10px}.profile-avatar{width:39px;height:39px}.profile-copy{min-width:0}.profile-copy b{display:block;font-size:11.5px}.profile-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.owner-dot{padding:3px 5px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:8px}
 
 .chat-panel{position:relative;display:grid;grid-template-rows:70px auto auto 1fr auto;min-width:0;min-height:0;background:var(--bg)}.chat-header{display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(10,10,10,.72);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);z-index:2}.peer{gap:11px;min-width:0}.peer-avatar{width:41px;height:41px;flex:none}.peer-copy{min-width:0}.peer-copy b{display:block;max-width:min(50vw,520px);overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}.peer-copy span{display:block;margin-top:3px;color:var(--muted);font-size:10.5px}.ghost-button{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);font-size:11px}.ghost-button:hover:not(:disabled){background:var(--surface);color:var(--text)}.ghost-button:disabled{opacity:.42;cursor:default}
-.anomaly{padding:10px 18px;background:var(--danger);color:#19090c;font-size:12px;font-weight:600;text-align:center;cursor:pointer}.verification{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;padding:16px 54px 16px 20px;border-bottom:1px solid var(--line);background:var(--panel-solid)}.verification>div span{display:block;color:var(--muted);font-size:9px;text-transform:uppercase}.verification code{display:block;margin-top:5px;font:12px/1.45 "Inter UI",sans-serif;word-break:break-all}.verification p{grid-column:1/-1;margin:0;color:var(--faint);font-size:10px}.verification>.icon-button{position:absolute;top:9px;right:10px}
+.anomaly{padding:10px 18px;background:var(--danger);color:#19090c;font-size:12px;font-weight:600;text-align:center;cursor:pointer}
 .chat-empty{display:grid;place-content:center;justify-items:center;padding:30px;text-align:center}.empty-icon{width:62px;height:62px;display:grid;place-items:center;border:1px solid var(--line);border-radius:18px;color:var(--muted);background:var(--surface)}.empty-icon .ui-icon{width:25px;height:25px}.chat-empty h2{margin:15px 0 5px;font:500 15px/1.4 "Unbounded",sans-serif;letter-spacing:-.035em}.chat-empty p{max-width:360px;margin:0;color:var(--muted);font-size:11.5px}
 .message-list{display:flex;flex-direction:column;min-height:0;margin:0;padding:26px max(24px,calc((100% - 690px)/2));overflow:auto;list-style:none}.message-list::before{content:"";margin-top:auto}.message-list li{max-width:min(72%,520px);margin:5px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);animation:message-in .2s ease both}.message-list li.out{align-self:flex-end;border-color:transparent;background:var(--accent);color:var(--accent-text)}.message-list .body{font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}.message-list time{display:block;margin-top:5px;opacity:.58;font-size:9.5px;text-align:right}
 .composer-wrap{padding:10px max(18px,calc((100% - 730px)/2)) 12px;border-top:1px solid var(--line);background:rgba(10,10,10,.74);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}.session-note{display:flex;align-items:center;gap:6px;margin:0 4px 7px;color:var(--faint);font-size:9.5px}.session-note .ui-icon{width:12px;height:12px}.composer{display:grid;grid-template-columns:1fr 40px;align-items:end;gap:7px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}.composer textarea{min-height:40px;max-height:130px;margin:0;padding:10px 8px 8px;resize:none;border:0;background:transparent;box-shadow:none!important;font-size:13px;line-height:1.45}.send-button{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:10px;background:var(--accent);color:var(--accent-text)}.send-button:disabled{opacity:.35;cursor:default}.send-button:not(:disabled):active{transform:scale(.96)}.send-button .ui-icon{width:15px;height:15px}
 
 .modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:22px;background:rgba(0,0,0,.66);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}.modal-card{width:min(390px,100%);padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--panel-solid);box-shadow:var(--shadow);animation:card-in .2s ease both}.modal-header{justify-content:space-between}.modal-header .eyebrow{margin:0 0 5px}.modal-header h2{margin:0;font:500 15px/1.4 "Unbounded",sans-serif}.modal-copy{margin:15px 0;color:var(--muted);font-size:11.5px;line-height:1.6}.accent-grid{display:flex;gap:10px}.accent-swatch{width:32px;height:32px;padding:0;border:3px solid var(--panel-solid);outline:1px solid var(--line);border-radius:50%;background:#f4f4f4}.accent-swatch.violet{background:#a98cff}.accent-swatch.blue{background:#70a8ff}.accent-swatch.green{background:#67d4a3}.accent-swatch.coral{background:#ed8674}.accent-swatch.active{outline:2px solid var(--text)}
 /* Надёжные grid-позиции: скрытые баннеры больше не поднимают composer. */
-.chat-panel{grid-template-rows:70px auto auto minmax(0,1fr) auto}.chat-header{grid-row:1}.anomaly{grid-row:2}.verification{grid-row:3}.chat-empty,.message-list{grid-row:4}.composer-wrap{grid-row:5;align-self:end;width:100%}
+.chat-panel{grid-template-rows:70px auto auto minmax(0,1fr) auto}.chat-header{grid-row:1}.anomaly{grid-row:2}.chat-empty,.message-list{grid-row:4}.composer-wrap{grid-row:5;align-self:end;width:100%}
 .sidebar,.chat-header,.composer-wrap{background:color-mix(in srgb,var(--panel-solid) var(--panel-opacity),transparent);backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}.message-list li{max-width:min(var(--message-width),520px);border-radius:var(--bubble-radius)}.message-list .body{font-size:var(--message-font-size)}
 body.compact .sidebar-top{padding-top:12px}body.compact .conversation-button{padding:7px 9px}body.compact .message-list li{padding:7px 9px;margin:3px 0}body.square-avatars .conversation-avatar,body.square-avatars .peer-avatar,body.square-avatars .profile-avatar{border-radius:10px}
 
@@ -178,11 +178,6 @@ body.square-avatars .notification-preview-avatar{border-radius:10px}
 .voice-track{flex:1;height:3px;border-radius:99px;background:color-mix(in srgb,currentColor 25%,transparent)}
 .voice-track i{display:block;width:0;height:100%;border-radius:99px;background:currentColor;transition:width .1s linear}
 .voice-time{flex:none;opacity:.7;font-size:10px;font-variant-numeric:tabular-nums}
-
-/* Кнопка догрузки: перекрывает ленту сверху, а не сдвигает её, — иначе
-   появление кнопки само по себе прокручивало бы переписку. */
-.history-more{position:absolute;top:78px;left:50%;z-index:3;padding:6px 13px;border:1px solid var(--line);border-radius:99px;background:var(--panel-solid);color:var(--muted);font-size:10px;transform:translateX(-50%);box-shadow:var(--shadow)}
-.history-more:hover{color:var(--text)}
 
 /* --- редактор фото ---------------------------------------------------------- */
 .editor-card{width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel-solid);box-shadow:var(--shadow);animation:card-in .2s ease both}
@@ -631,11 +626,6 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 .privacy-tabs button:hover{color:var(--text)}
 .privacy-tabs button.active{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
 
-/* --- профиль собеседника -------------------------------------------------------- */
-.peer-card{width:min(420px,100%)}
-.peer-head{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:14px;margin:14px 0}
-.peer-username{margin:0;font-size:12.5px}
-.peer-standing{margin:4px 0 0;color:var(--muted);font-size:10px}
 .peer-actions{margin-top:12px}
 .peer-actions .ghost-button{flex:1;justify-content:center}
 .ghost-button.danger{border-color:color-mix(in srgb,var(--danger) 35%,var(--line));color:var(--danger)}
@@ -1228,18 +1218,6 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   backdrop-filter:blur(18px) saturate(1.12);-webkit-backdrop-filter:blur(18px) saturate(1.12);box-shadow:0 10px 32px rgba(0,0,0,.26);
 }
 #screen-main .chat-search input{font-size:12.5px}
-#screen-main .verification{
-  position:absolute;z-index:7;grid-column:1;grid-row:1/6;top:94px;left:10.35%;right:10.35%;grid-template-columns:1fr 1fr;
-  padding:16px 52px 14px 18px;border:1px solid rgba(var(--m-ink),.055);border-radius:20px;
-  background:rgba(var(--m-glass),.82);backdrop-filter:blur(20px) saturate(1.12);-webkit-backdrop-filter:blur(20px) saturate(1.12);
-  box-shadow:0 10px 32px rgba(0,0,0,.26);
-}
-#screen-main .chat-panel:has(.chat-search:not(.hidden)) .verification{top:154px}
-#screen-main .verification>div span{color:var(--m-muted);font-size:9px;letter-spacing:.04em}
-#screen-main .verification code{margin-top:7px;font-size:12px;line-height:1.5}
-#screen-main .verification p{color:var(--m-faint)}
-#screen-main .verification>.icon-button{top:8px;right:9px}
-
 @media(max-width:1200px){
   #screen-main.app-shell{grid-template-columns:300px minmax(0,1fr)!important}
   #screen-main .sidebar-top{padding-inline:18px}
@@ -1249,7 +1227,7 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   #screen-main .message-list{padding-inline:8%}
   #screen-main .composer-wrap{padding-inline:5%}
   #screen-main .message-list li{max-width:60%}
-  #screen-main .chat-search,#screen-main .verification{left:5%;right:5%}
+  #screen-main .chat-search{left:5%;right:5%}
 }
 @media(max-width:1500px){
   #screen-main .brand-row{height:70px}
@@ -3178,7 +3156,6 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 
    Значению в строке гарантирован минимум: при жёсткой колонке подписи от
    него оставалось «О…» и «с…» — кнопка есть, а прочитать нечего. */
-.peer-head,
 .profile-settings-head{grid-template-columns:auto minmax(0,1fr)}
 .profile-detail{grid-template-columns:minmax(0,auto) minmax(150px,1fr)}
 

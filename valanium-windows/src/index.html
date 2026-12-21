@@ -277,30 +277,17 @@
             <button id="invite-to-group" class="ghost-button hidden" type="button">Позвать</button>
             <button id="leave-group" class="ghost-button hidden" type="button">Забыть</button>
             <button id="open-search" class="ghost-button" type="button" title="Искать в переписке"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></svg></button>
-            <button id="verify" class="ghost-button" type="button" disabled><span class="ui-icon icon-fingerprint"></span><span>Сверить</span></button>
+            <button id="verify" title="Сверить ключи" aria-label="Сверить ключи" class="ghost-button" type="button" disabled><span class="ui-icon icon-fingerprint"></span><span>Сверить</span></button>
             <button id="call-button" class="ghost-button call-button" type="button" title="Звонки · первый этап" aria-label="Позвонить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.8c1-.6 2-.4 2.6.6l2 3.6c.5.9.4 1.7-.3 2.4L8 10.7a12 12 0 0 0 5.4 5.4l1.3-1.3c.7-.7 1.5-.8 2.4-.3l3.6 2c1 .6 1.2 1.6.6 2.6-1.8 3-4.7 3.4-8.7 1.5a21 21 0 0 1-9.2-9.2C1.5 7.4 2 4.6 5 2.8Z"/></svg></button>
           </div>
         </header>
 
         <div id="anomaly" class="anomaly hidden" role="alert"></div>
-        <section id="verification" class="verification hidden">
-          <button id="verification-close" class="icon-button" type="button" aria-label="Закрыть"><span class="ui-icon icon-cross"></span></button>
-          <div><span>Код пары устройств</span><code id="safety-number">—</code></div>
-          <div><span>Код текущей эпохи</span><code id="epoch-code">—</code></div>
-          <div><b id="verification-state">Устройство ещё не проверено</b><p>Сверьте код лично или по другому доверенному каналу. При смене ключа нужна новая проверка.</p>
-            <label for="verification-proof">Код с устройства собеседника или содержимое QR</label>
-            <input id="verification-proof" type="text" autocomplete="off" spellcheck="false" placeholder="Код для сверки" />
-            <button id="verification-confirm" type="button">Сверить код</button>
-          </div>
-          <p>Сверьте числа с собеседником по другому каналу.</p>
-        </section>
-
         <div id="chat-empty" class="chat-empty">
           <span class="empty-icon"><span class="ui-icon icon-discussion"></span></span>
           <h2>Выберите диалог</h2>
           <p>Добавьте устройство по его адресу или откройте существующую переписку.</p>
         </div>
-        <button id="history-more" class="history-more hidden" type="button">Показать более ранние</button>
         <button id="jump-down" class="jump-down hidden" type="button" title="К последним" aria-label="К последним сообщениям">
           <span class="ui-icon icon-chevron-down"></span>
           <i id="jump-badge" class="jump-badge hidden"></i>
@@ -735,33 +722,62 @@
       </div>
     </section>
 
-    <div id="peer-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="peer-modal-name">
-      <div class="modal-card peer-card">
-        <header class="modal-header">
-          <div><p class="eyebrow">Профиль</p><h2 id="peer-modal-name">—</h2></div>
-          <button id="peer-modal-close" class="icon-button" type="button" aria-label="Закрыть"><span class="ui-icon icon-cross"></span></button>
-        </header>
-        <div class="peer-head">
-          <span id="peer-modal-avatar" class="profile-avatar-large"></span>
-          <div>
-            <p id="peer-modal-username" class="peer-username">—</p>
-            <p id="peer-modal-standing" class="peer-standing">—</p>
-          </div>
-        </div>
-        <div class="profile-detail"><span>Код для начала чата</span><button id="peer-modal-code" type="button">—</button></div>
-        <div class="profile-detail"><span>Адрес устройства</span><button id="peer-modal-device" type="button">—</button></div>
-        <div class="setting-actions peer-actions">
-          <button id="peer-contact" class="ghost-button" type="button">В контакты</button>
-          <button id="peer-verify" class="ghost-button" type="button">Сверить ключи</button>
-          <button id="peer-block" class="ghost-button danger" type="button">Заблокировать</button>
-        </div>
-        <div class="setting-actions peer-actions">
-          <button id="peer-repair" class="ghost-button" type="button">Восстановить доставку</button>
-          <button id="peer-clear" class="ghost-button" type="button">Очистить переписку</button>
-          <button id="peer-delete" class="ghost-button danger" type="button">Удалить чат</button>
-        </div>
+    <dialog id="verification" class="chat-dialog" aria-labelledby="verification-title">
+      <button id="verification-close" class="chat-close" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      <header class="key-head">
+        <span class="key-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 6v5c0 5 3.8 8.5 8 10.5 4.2-2 8-5.5 8-10.5V6Z"/><path d="m8.5 11.6 2.5 2.5 4.7-5"/></svg></span>
+        <div><h2 id="verification-title">Проверка ключей</h2><p id="verification-peer"></p></div>
+      </header>
+      <div class="key-data">
+        <div class="key-label"><span>Код пары устройств</span><span id="verification-state" role="status"></span></div>
+        <code id="safety-number" dir="ltr"></code>
+        <details id="key-details">
+          <summary>Код текущей эпохи <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <code id="epoch-code" dir="ltr"></code>
+        </details>
       </div>
-    </div>
+      <p class="key-help">Сверьте код с собеседником лично или по другому доверенному каналу. При смене ключей повторите проверку.</p>
+      <form id="verification-form">
+        <label for="verification-proof">Код собеседника</label>
+        <input id="verification-proof" aria-describedby="key-error" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="Введите код или вставьте содержимое QR" required />
+        <p id="key-error" role="alert"></p>
+        <button id="verification-confirm" type="submit" disabled>Сверить код</button>
+      </form>
+    </dialog>
+
+    <dialog id="peer-modal" class="chat-dialog" aria-labelledby="peer-modal-name">
+      <button id="peer-modal-close" class="chat-close" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      <header class="contact-head">
+        <span id="peer-modal-avatar"></span>
+        <div>
+          <div class="contact-title">
+            <h2 id="peer-modal-name"></h2>
+            <button type="button" id="peer-rename" title="Локальное имя контакта" aria-label="Локальное имя контакта"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5"/></svg></button>
+          </div>
+          <p id="peer-modal-standing"></p>
+        </div>
+      </header>
+      <div class="contact-rows" id="contact-identifiers">
+        <button id="peer-modal-code" type="button" title="Копировать код чата">
+          <span>Код чата</span><b dir="ltr"></b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h.5"/></svg>
+        </button>
+        <button id="peer-modal-device" type="button" title="Копировать адрес устройства">
+          <span>Адрес устройства</span><b dir="ltr"></b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h.5"/></svg>
+        </button>
+      </div>
+      <div class="contact-rows" id="contact-actions">
+        <button id="peer-verify" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 6v5c0 5 3.8 8.5 8 10.5 4.2-2 8-5.5 8-10.5V6Z"/><path d="m8.5 11.6 2.5 2.5 4.7-5"/></svg>Сверить ключи</button>
+        <button id="peer-contact" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="4"/><path d="M2.5 20a7.5 6 0 0 1 15 0M17 11h5m-2.5-2.5v5"/></svg><span>В контакты</span></button>
+      </div>
+      <details class="contact-rows" id="contact-more">
+        <summary>Управление чатом <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <button id="peer-repair" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5m11-4a8.3 8.3 0 0 0-15-3m-1 7a8.3 8.3 0 0 0 15 3"/></svg>Восстановить доставку</button>
+        <button id="peer-block" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg><span>Заблокировать</span></button>
+        <button id="peer-clear" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8l-5-5a2 2 0 0 1 0-3Zm5-5 8 8m-5 5h10"/></svg>Очистить переписку</button>
+        <button id="peer-delete" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18m-12 0V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg>Удалить чат</button>
+      </details>
+      <div id="contact-feedback" role="status"></div>
+    </dialog>
 
     <div id="message-menu" class="message-menu hidden" role="menu"></div>
 

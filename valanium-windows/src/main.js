@@ -181,7 +181,10 @@ function sendRead(peer, ids) {
 function showScreen(screen) {
   if(screen==="screen-entry")audioCalls?.close();
   if (["screen-locked", "screen-migrate", "screen-boot"].includes(screen)) pairing?.stop();
-  if (screen !== "screen-main") clearBulkSelection();
+  if (screen !== "screen-main") {
+    clearBulkSelection();
+    document.querySelectorAll(".chat-dialog[open]").forEach(dialog => dialog.close());
+  }
   if (screen === "screen-route") {
     chosenTransport = preferences.transport;
     for (const option of document.querySelectorAll(".route-option"))
@@ -301,7 +304,7 @@ function short(hex) {
 function initials(hex) {
   const name = directory.get(hex)?.display_name || profileFor(hex)?.display_name;
   if (name) {
-    const words = name.trim().split(/\s+/u);
+    const words = name.match(/[\p{L}\p{N}]+/gu) || [name];
     return (words.length > 1 ? Array.from(words[0])[0] + Array.from(words[1])[0]
       : Array.from(words[0]).slice(0, 2).join("")).toLocaleUpperCase();
   }
@@ -786,8 +789,8 @@ function profileFor(device) {
 
 async function editDisplayName(device, own) {
   const current = own ? profileFor(device)?.display_name : directory.get(device)?.display_name;
-  const modal = document.createElement("div"); modal.className = "modal";
-  const form = document.createElement("form"); form.className = "modal-card";
+  const modal = document.createElement("dialog"); modal.className = "chat-dialog rename-dialog";
+  const form = document.createElement("form");
   const title = document.createElement("h2"); title.textContent = tr(own ? "Имя профиля" : "Локальное имя контакта");
   const hint = document.createElement("p"); hint.className = "modal-copy";
   hint.textContent = tr(own ? "Видимость задаётся в настройках имени профиля. Поиск по имени отсутствует."
@@ -795,14 +798,18 @@ async function editDisplayName(device, own) {
   const input = document.createElement("input"); input.type = "text"; input.maxLength = 80; input.value = current || "";
   const buttons = document.createElement("div"); buttons.className = "setting-actions";
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "ghost-button";
-  cancel.textContent = tr("Отмена"); cancel.onclick = () => modal.remove();
+  cancel.textContent = tr("Отмена"); cancel.onclick = () => modal.close();
   const save = document.createElement("button"); save.type = "submit"; save.className = "ghost-button"; save.textContent = tr("Сохранить");
   buttons.append(cancel, save); form.append(title, hint, input, buttons); modal.append(form); document.body.append(modal);
-  modal.addEventListener("keydown", event => { if (event.key === "Escape") modal.remove(); });
+  input.setAttribute("aria-label", title.textContent);
+  modal.setAttribute("aria-label", title.textContent);
+  modal.addEventListener("close", () => modal.remove(), {once:true});
+  modal.showModal();
   form.addEventListener("submit", async event => {
     event.preventDefault(); save.disabled = true;
-    try { await submit(own ? {type:"profile_name",name:input.value} : {type:"contact_name",device,name:input.value}); modal.remove(); }
-    catch (error) { toast(String(error)); save.disabled = false; }
+    const ok = await submit(own ? {type:"profile_name",name:input.value} : {type:"contact_name",device,name:input.value});
+    if (ok) modal.close();
+    else { hint.textContent = $("log").textContent; save.disabled = false; }
   });
   input.focus(); input.select();
 }
@@ -1230,7 +1237,7 @@ function selectConversation(peer) {
   // оказаться внизу — это потерянное место чтения.
   const leaving = conversationOf(state.current);
   if (leaving && history.has(leaving)) {
-    history.get(leaving).scrollTop = $("messages").scrollTop;
+    history.get(leaving).scrollTop = atBottom($("messages")) ? null : $("messages").scrollTop;
   }
 
   if (state.current !== peer) stopTyping();
@@ -1259,7 +1266,7 @@ function selectConversation(peer) {
   $("invite-to-group").classList.toggle("hidden", !group);
   $("leave-group").classList.toggle("hidden", !group);
   $("verify").classList.toggle("hidden", Boolean(group));
-  $("verification").classList.add("hidden");
+  document.querySelectorAll(".chat-dialog[open]").forEach(dialog => dialog.close());
   // Ответ и надпись «печатает» относились к прошлому чату.
   replyingTo = null;
   renderReplyBar();
@@ -1288,7 +1295,6 @@ function selectConversation(peer) {
     if (!cached.loaded) loadOlder(open);
   } else {
     $("messages").replaceChildren();
-    $("history-more").classList.add("hidden");
   }
 
   if (!group && state.profilesSupported && !state.profiles.has(peer)) {
@@ -1341,19 +1347,52 @@ $("image-viewer").addEventListener("click", (event) => {
   if (event.target === $("image-viewer")) closeImageViewer();
 });
 
-$("history-more").addEventListener("click", () => {
-  const conversation = conversationOf(state.current);
-  if (conversation) loadOlder(conversation);
+// Only the core can verify a code. Bind the input to the device shown in the dialog.
+const keyDialog = $("verification");
+const proof = $("verification-proof");
+function verificationState(verified) {
+  keyDialog.dataset.verified = String(verified);
+  $("verification-state").textContent = tr(verified ? "Проверено" : "Не проверено");
+}
+function proofError(message) {
+  $("key-error").textContent = message;
+  proof.setAttribute("aria-invalid", String(Boolean(message)));
+  proof.readOnly = false;
+  $("verification-confirm").disabled = !proof.value.trim();
+}
+for (const dialog of [keyDialog, $("peer-modal")]) {
+  dialog.addEventListener("click", event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  });
+  dialog.addEventListener("close", scheduleVisibleReads);
+}
+$("verification-close").onclick = () => keyDialog.close();
+keyDialog.addEventListener("close", () => {
+  if (keyDialog.open) return;
+  proof.value = "";
+  delete keyDialog.dataset.peer;
+  $("safety-number").textContent = "";
+  $("epoch-code").textContent = "";
+});
+proof.addEventListener("input", () => proofError(""));
+$("verification-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const peer = keyDialog.dataset.peer;
+  if (!keyDialog.open || !peer || peer !== state.current || !proof.value.trim()) return;
+  if (proof.readOnly) return;
+  proof.readOnly = true;
+  $("verification-confirm").disabled = true;
+  const ok = await submit({type:"verification_confirm", peer_device:peer, proof:proof.value.trim()});
+  if (!ok && keyDialog.dataset.peer === peer) proofError(tr("Не удалось сверить код. Попробуйте ещё раз."));
 });
 
 $("verify").addEventListener("click", () => {
   if (state.current) submit({ type: "verify", peer_device: state.current });
 });
-$("verification-close").addEventListener("click", () => $("verification").classList.add("hidden"));
-$("verification-confirm").addEventListener("click", () => {
-  if (!state.current || isGroupKey(state.current)) return;
-  submit({ type: "verification_confirm", peer_device: state.current, proof: $("verification-proof").value });
-});
+$("verify").setAttribute("aria-haspopup", "dialog");
 
 $("form-send").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1443,7 +1482,9 @@ function paintDelivery(label, value, read) {
   label.title = deliveryLabel(value, read);
   label.setAttribute("aria-label", label.title);
   const mark = read || value === "delivered" ? label.title : {accepted:"✓", queued:"◷", sending:"…"}[value];
-  label.textContent = mark ?? label.title;
+  label.textContent = value === "unknown" && !read ? "" : mark ?? label.title;
+  const time = label.parentElement?.querySelector("time");
+  if (time) time.title = label.textContent ? "" : label.title;
   label.classList.toggle("seen", read);
 }
 
@@ -1494,7 +1535,12 @@ function buildMessage({ outgoing, body, created_at, delivery: evidence }, peer, 
     image.src = `data:${content.mime};base64,${content.data}`;
     image.alt = content.caption || tr("Фото");
     text.appendChild(image);
-    if (content.caption) text.append(document.createTextNode(content.caption));
+    if (content.caption) {
+      const caption = document.createElement("div");
+      caption.className = "photo-caption";
+      caption.textContent = content.caption;
+      text.appendChild(caption);
+    }
   } else {
     // Именно узлами, а не textContent: присваивание стёрло бы цитату, которую
     // мы только что вставили выше.
@@ -1518,6 +1564,7 @@ function buildMessage({ outgoing, body, created_at, delivery: evidence }, peer, 
     if (saved !== undefined) state.deliveryStates.set(key, saved ?? "unknown");
     paintDelivery(delivery, state.deliveryStates.get(key), state.readIds.has(content.id));
     meta.appendChild(delivery);
+    if (!delivery.textContent) time.title = delivery.title;
   }
   item.appendChild(meta);
   return { content, node: item };
@@ -1621,6 +1668,22 @@ $("jump-down").addEventListener("click", () => {
   updateJumpButton();
 });
 
+// An image may gain its intrinsic height after the first layout. Keep the end
+// visible only while the reader has not scrolled back or switched chats.
+function followLatest(list, scope) {
+  list.scrollTop = list.scrollHeight;
+  let previousTop = list.scrollTop;
+  for (const image of scope.querySelectorAll(".message-image")) {
+    if (image.complete) continue;
+    image.addEventListener("load", () => {
+      if (!list.contains(image) || list.scrollTop < previousTop - 2) return;
+      list.scrollTop = list.scrollHeight;
+      previousTop = list.scrollTop;
+      updateJumpButton();
+    }, {once:true});
+  }
+}
+
 /** Прокручен ли список к самому низу — с запасом на дробные пиксели. */
 function atBottom(list) {
   return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -1671,7 +1734,7 @@ function appendMessage({ outgoing, body, created_at, from }, conversation, { cac
     built.node.classList.add("fresh-message");
     list.appendChild(built.node);
     setTimeout(() => built.node.classList.remove("fresh-message"), 220);
-    if (follow) list.scrollTop = list.scrollHeight;
+    if (follow) followLatest(list, built.node);
     else if (!outgoing) missedWhileUp += 1;
     updateJumpButton();
   }
@@ -1757,11 +1820,29 @@ function paintConversation(conversation, unreadCount = 0) {
     ? entry.items[entry.items.length - unreadCount]
     : null;
   list.replaceChildren(...withDayDividers(entry.items, from));
+  historyStart(list, entry);
   missedWhileUp = 0;
-  if (entry.scrollTop === null) list.scrollTop = list.scrollHeight;
+  if (entry.scrollTop === null) followLatest(list, list);
   else list.scrollTop = entry.scrollTop;
-  $("history-more").classList.toggle("hidden", !entry.hasMore || !entry.loaded);
   updateJumpButton();
+}
+
+// The fallback button belongs to the scrollable history, including on short pages.
+function historyStart(list, entry) {
+  list.querySelector(".history-start")?.remove();
+  if (!entry.loaded || !entry.hasMore) return;
+  const row = document.createElement("li");
+  row.className = "history-start";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "history-more";
+  button.textContent = tr("Показать более ранние");
+  button.onclick = () => {
+    const conversation = conversationOf(state.current);
+    if (conversation) loadOlder(conversation);
+  };
+  row.appendChild(button);
+  list.prepend(row);
 }
 
 /** Просит следующую страницу — более старую, чем всё, что уже есть. */
@@ -2212,17 +2293,32 @@ const handlers = {
     // Ответ асинхронный: не показываем код устройства A уже после перехода в
     // диалог B, иначе правильный код получает неправильную подпись.
     if (event.peer_device !== state.current) return;
+    if ($("screen-main").classList.contains("hidden") || isGroupKey(state.current)) return;
+    keyDialog.dataset.peer = event.peer_device;
+    $("verification-peer").textContent = displayName(event.peer_device);
     $("safety-number").textContent = event.safety_number;
-    $("verification-state").textContent = event.verified ? tr("✓ Устройство проверено") : tr("Устройство ещё не проверено");
-    $("verification-proof").value = "";
+    $("key-details").open = false;
     $("epoch-code").textContent = trTemplate`${event.epoch_code} · эпоха ${event.epoch}`;
-    $("verification").classList.remove("hidden");
+    verificationState(event.verified);
+    proof.value = "";
+    proofError("");
+    keyDialog.showModal();
+    keyDialog.scrollTop = 0;
+    proof.focus({preventScroll:true});
   },
 
   verification_checked(event) {
-    if (event.peer_device !== state.current) return;
-    toast(event.verified ? tr("Ключи совпали. Устройство проверено.") : tr("Коды не совпадают. Проверка не пройдена."));
-    submit({ type: "verify", peer_device: event.peer_device });
+    if (!keyDialog.open || event.peer_device !== state.current || event.peer_device !== keyDialog.dataset.peer) return;
+    if (event.verified) {
+      verificationState(true);
+      proof.value = "";
+      proofError("");
+      $("verification-close").focus();
+    } else {
+      verificationState(false);
+      proofError(tr("Коды не совпадают. Проверка не пройдена."));
+      proof.select();
+    }
   },
 
   delivery(event) {
@@ -2244,6 +2340,7 @@ const handlers = {
 
   history(event) {
     const entry = chat(event.conversation);
+    const extending = entry.loaded && entry.oldest !== null && entry.items.length > 0;
     entry.loading = false;
     entry.loaded = true;
     entry.hasMore = event.has_more;
@@ -2252,7 +2349,7 @@ const handlers = {
     // Ядро отдаёт новейшие первыми — на экране порядок обратный.
     const ordered = [...event.messages].reverse();
     const latestVisible = event.messages.find((item) => previewText(item.body));
-    if (latestVisible) {
+    if (latestVisible && !extending) {
       setConversationPreview(event.conversation, latestVisible.body, latestVisible.created_at, latestVisible.outgoing);
       renderConversations();
     }
@@ -2281,12 +2378,16 @@ const handlers = {
     if (event.conversation !== conversationOf(state.current)) return;
 
     const list = $("messages");
-    if (page.length && entry.items.length > page.length) {
+    if (extending) {
       // Догрузка вверх: держим содержимое на месте, а не прыгаем.
       const anchor = list.scrollHeight - list.scrollTop;
-      list.prepend(...page.map((item) => item.node));
+      if (page.length) {
+        const firstDay = list.querySelector(".day-divider");
+        if (firstDay?.dataset.day === new Date(page.at(-1).created_at).toDateString()) firstDay.remove();
+        list.prepend(...withDayDividers(page));
+      }
+      historyStart(list, entry);
       list.scrollTop = list.scrollHeight - anchor;
-      $("history-more").classList.toggle("hidden", !entry.hasMore);
     } else {
       entry.scrollTop = null;
       paintConversation(event.conversation);
@@ -2297,6 +2398,7 @@ const handlers = {
 
   profile(event) {
     state.profiles.set(event.device, event);
+    if (event.device === peerCard) paintPeerCard(peerCard);
     if (event.device === state.device) {
       if(!avatarThumbnailPending&&event.avatar_base64){
         avatarThumbnailPending=true;const generation=avatarEditGeneration;
@@ -2366,7 +2468,7 @@ const handlers = {
       paintName($("peer-device"), state.current);
       applyAvatar($("peer-avatar"), state.current);
     }
-    if (peerCard) { paintName($("peer-modal-name"), peerCard); applyAvatar($("peer-modal-avatar"), peerCard); }
+    if (peerCard) paintPeerCard(peerCard);
   },
 
   peer_typing(event) {
@@ -2499,6 +2601,10 @@ const handlers = {
     }
   },
   failed(event) {
+    if (event.code === "verification" && keyDialog.open) {
+      proofError(tr("Не удалось сверить код. Попробуйте ещё раз."));
+      return;
+    }
     if (event.code?.startsWith("call_")) audioCalls?.failure();
     if (event.code === "pairing") { pairing?.failed(event.message); return; }
     if (event.code === "privacy_preset") { maximumPrivacyPending = false; $("privacy-maximize").disabled = false; }
@@ -3145,7 +3251,7 @@ listen("valanium:open-chat", ({ payload }) => {
 document.addEventListener("paste", (event) => {
   // В настройках и модальных окнах вставлять картинку в переписку не нужно.
   if (!settingsPage.classList.contains("hidden")) return;
-  if (document.querySelector(".modal:not(.hidden)")) return;
+  if (document.querySelector("dialog[open],.modal:not(.hidden)")) return;
   if (!state.current) return;
 
   const file = [...(event.clipboardData?.items ?? [])]
@@ -3160,6 +3266,7 @@ document.addEventListener("paste", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.target.closest?.("dialog[open]")) return;
   // Ctrl+Z возвращает последнее удалённое. В поле ввода не перехватываем:
   // там та же комбинация отменяет набор текста, и это ожидаемее.
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
@@ -3185,7 +3292,6 @@ document.addEventListener("keydown", (event) => {
   hideSecurityValues();
   scheduleVisibleReads();
   syncWindowTitle();
-  $("verification").classList.add("hidden");
 });
 
 audioCalls = createCalls({send:submit,tr,nameOf:displayName,paintAvatar:applyAvatar,notify:showDesktopNotification,ringEnabled:()=>Boolean(preferences.notificationSound)});
@@ -5246,20 +5352,43 @@ $("peer-open").addEventListener("click", () => {
 
 function openPeerCard(device) {
   peerCard = device;
-  const profile = state.profiles.get(device);
-  const entry = directory.get(device);
+  paintPeerCard(device);
+  $("contact-more").open = isGroupKey(device);
+  $("contact-feedback").textContent = "";
+  $("peer-modal").showModal();
+  $("peer-modal").scrollTop = 0;
+}
 
-  paintName($("peer-modal-name"), device);
-  $("peer-modal-name").title = tr("Локальное имя контакта");
-  $("peer-modal-name").onclick = () => editDisplayName(device, false);
-  applyAvatar($("peer-modal-avatar"), device);
-  $("peer-modal-username").textContent = profile?.chat_code || short(device);
-  $("peer-modal-standing").textContent = STANDING_LABELS[entry?.standing] ?? tr("не в контактах");
-  $("peer-modal-code").textContent = profile?.chat_code ?? "—";
-  $("peer-modal-device").textContent = short(device);
-  $("peer-contact").textContent = entry?.standing === "contact" ? tr("Убрать из контактов") : tr("В контакты");
-  $("peer-modal").classList.remove("hidden");
-  $("peer-modal-close").focus();
+function paintPeerCard(device) {
+  const profile = profileFor(device);
+  const standing = directory.get(device)?.standing;
+  const group = state.groups.get(groupIdOf(device));
+  const blocked = standing === "blocked";
+  const avatar = $("peer-modal-avatar");
+  for (const id of ["peer-rename","contact-identifiers","contact-actions","peer-block","peer-repair","peer-delete"]) {
+    $(id).hidden = Boolean(group);
+  }
+  $("peer-clear").disabled = !conversationOf(device);
+  if (group) {
+    $("peer-modal-name").textContent = group.title || tr("Без названия");
+    $("peer-modal-standing").textContent = tr(group.kind === "channel" ? "Канал" : "Группа");
+    avatar.style.backgroundImage = avatarGradient(device);
+    avatar.textContent = group.kind === "channel" ? "◈" : "◇";
+    return;
+  }
+  const name = displayName(device);
+  $("peer-modal-name").textContent = name === profile?.chat_code ? tr("Профиль") : name;
+  applyAvatar(avatar, device);
+  $("peer-modal-standing").textContent = STANDING_LABELS[standing] ?? tr("Не в контактах");
+  $("peer-modal-code").hidden = !profile?.chat_code;
+  $("peer-modal-code").querySelector("b").textContent = profile?.chat_code || "";
+  $("peer-modal-device").querySelector("b").textContent = short(device);
+  $("peer-verify").disabled = !conversationOf(device);
+  $("peer-contact").hidden = blocked;
+  $("peer-contact").querySelector("span").textContent = tr(standing === "contact" ? "Убрать из контактов" : "В контакты");
+  $("peer-contact").classList.toggle("in-contacts", standing === "contact");
+  $("peer-block").querySelector("span").textContent = tr(blocked ? "Разблокировать" : "Заблокировать");
+  $("peer-delete").disabled = !conversationOf(device);
 }
 
 const STANDING_LABELS = {
@@ -5270,19 +5399,32 @@ const STANDING_LABELS = {
 };
 
 $("peer-modal-close").addEventListener("click", closePeerCard);
-$("peer-modal").addEventListener("click", (event) => {
-  if (event.target === $("peer-modal")) closePeerCard();
+$("peer-modal").addEventListener("close", () => {
+  if (!$("peer-modal").open) peerCard = null;
 });
-
 function closePeerCard() {
-  $("peer-modal").classList.add("hidden");
-  peerCard = null;
+  $("peer-modal").close();
 }
-
-$("peer-modal-code").addEventListener("click", () =>
-  copyText($("peer-modal-code").textContent, tr("Код скопирован")));
-$("peer-modal-device").addEventListener("click", () =>
-  peerCard && copyText(peerCard, tr("Адрес устройства скопирован")));
+$("peer-rename").onclick = () => {
+  const device = peerCard;
+  closePeerCard();
+  if (device) editDisplayName(device, false);
+};
+async function copyPeerValue(value, label) {
+  const device = peerCard;
+  if (!device || !value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    label = tr("Не удалось скопировать");
+  }
+  if (device !== peerCard) return;
+  $("contact-feedback").textContent = label;
+  clearTimeout(copyPeerValue.timer);
+  copyPeerValue.timer = setTimeout(() => { $("contact-feedback").textContent = ""; }, 2000);
+}
+$("peer-modal-code").onclick = () => copyPeerValue(profileFor(peerCard)?.chat_code, tr("Код скопирован"));
+$("peer-modal-device").onclick = () => copyPeerValue(peerCard, tr("Адрес устройства скопирован"));
 
 $("peer-contact").addEventListener("click", () => {
   if (!peerCard) return;
@@ -5300,6 +5442,10 @@ $("peer-block").addEventListener("click", () => {
   if (!peerCard) return;
   const device = peerCard;
   closePeerCard();
+  if (directory.get(device)?.standing === "blocked") {
+    submit({ type: "directory_set", device, standing: "approved" });
+    return;
+  }
   confirmAction(tr("Заблокировать?"), tr("Его сообщения перестанут приходить и не будут сохраняться."),
     () => submit({ type: "directory_set", device, standing: "blocked" }));
 });
@@ -5337,13 +5483,21 @@ $("peer-delete").addEventListener("click", () => {
  */
 function confirmAction(title, detail, onYes) {
   const modal = document.createElement("div");
-  modal.className = "modal";
+  modal.className = "modal action-confirm";
+  modal.setAttribute("role", "alertdialog");
+  modal.setAttribute("aria-label", title);
   modal.innerHTML = `<div class="modal-card"><div class="modal-header"><h2></h2></div>`
     + `<p class="modal-copy"></p><div class="setting-actions peer-actions">`
     + trTemplate`<button class="ghost-button" data-no>Отмена</button>`
     + trTemplate`<button class="ghost-button danger" data-yes>Да</button></div></div>`;
   modal.querySelector("h2").textContent = title;
   modal.querySelector(".modal-copy").textContent = detail;
+  modal.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      modal.remove();
+    }
+  });
   modal.querySelector("[data-no]").addEventListener("click", () => modal.remove());
   modal.querySelector("[data-yes]").addEventListener("click", () => {
     modal.remove();

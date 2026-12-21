@@ -351,7 +351,119 @@ const server=http.createServer((req,res)=>{
  });
  assert.equal(await page.locator('#composer').isDisabled(),true);
  assert.match(await page.locator('#composer').getAttribute('placeholder'),/История группы/);
+ // The history button scrolls with the oldest page. Photos keep their aspect
+ // ratio without filling a fixed width or shifting the last message offscreen.
+ await page.setViewportSize({width:1093,height:707});
+ await page.evaluate(()=>{
+  const t=testUI, peer='ac'.repeat(32), conversation='chat-layout';
+  t.state.conversations.set(peer,{conversation});
+  t.handlers.profile({device:peer,display_name:'X (PC)',chat_code:'OBS-P3SNM-EDHNM'});
+  t.handlers.directory({entries:[{device:peer,standing:'contact'}]});
+  t.selectConversation(peer);
+  const pictures=[[1080,2400],[1600,800],[720,720],[1080,2400]].map(([w,h],i)=>{
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    return {type:'image',mime:'image/png',data:canvas.toDataURL().split(',')[1],caption:i===3?'Caption '.repeat(24):''};
+  });
+  t.handlers.history({conversation,has_more:true,messages:Array.from({length:32},(_,i)=>({
+   outgoing:true,delivery:null,cursor:i+1,created_at:new Date(2026,1,1,12).getTime()-i*60000,
+   body:t.encodeContent({id:'msg-'+i,...(pictures[i]||{type:'text',text:'Row '+i})})
+  }))});
+ });
+ const messages=page.locator('#messages');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#messages img')].every(img=>img.complete));
+ assert.equal(await messages.locator('img').count(),4);
+ assert.ok(await messages.evaluate(list=>list.scrollHeight-list.scrollTop-list.clientHeight<2),'end visible after image load');
+ for (const width of [1093,780,1680]) {
+  await page.setViewportSize({width,height:707});
+  const sizes=await messages.locator('img').evaluateAll(nodes=>nodes.map(img=>{
+   const bubble=img.closest('li');
+   return [img.clientWidth,img.clientHeight,img.naturalWidth/img.naturalHeight,bubble.clientWidth,bubble.scrollWidth];
+  }));
+  for (const [w,h,ratio,bubble,scroll] of sizes) {
+   assert.ok(h>0 && Math.abs(w-h*ratio)<2 && bubble-w<=10 && scroll<=bubble+1,JSON.stringify({width,sizes}));
+  }
+ }
+ await messages.evaluate(list=>{list.scrollTop=list.scrollHeight;});
+ assert.ok(await messages.evaluate(list=>list.querySelector('#history-more').getBoundingClientRect().bottom<list.getBoundingClientRect().top));
+ await page.locator('#messages [data-message-id="msg-0"] img').click();
+ assert.ok(await page.locator('#image-viewer').isVisible());
+ await page.keyboard.press('Escape');
+ await messages.evaluate(list=>{list.scrollTop=0;});
+ await page.waitForFunction(()=>window.sent.some(x=>x.type==='history'&&x.conversation==='chat-layout'&&x.before===32));
+ const oldest=messages.locator('[data-message-id="msg-31"]');
+ const y=(await oldest.boundingBox()).y;
+ await page.evaluate(()=>testUI.handlers.history({conversation:'chat-layout',has_more:false,
+  messages:Array.from({length:12},(_,i)=>({body:'Earlier '+i,created_at:new Date(2026,1,1,12).getTime()-(32+i)*60000,cursor:33+i,outgoing:false}))}));
+ assert.ok(Math.abs((await oldest.boundingBox()).y-y)<2,'history anchor');
+ assert.equal(await page.locator('#history-more').count(),0);
+ assert.equal(await messages.locator('.day-divider').count(),1);
+ await page.setViewportSize({width:1093,height:707});
+ await page.locator('#peer-open').click();
+ const card=page.locator('#peer-modal');
+ assert.equal(await card.locator('#peer-modal-avatar').innerText(),'XP');
+ assert.equal((await card.innerText()).split('OBS-P3SNM-EDHNM').length,2);
+ assert.ok(await card.locator('#peer-delete').isHidden());
+ await card.locator('#peer-modal-code').click();
+ assert.equal(await page.evaluate(()=>window.copied),'OBS-P3SNM-EDHNM');
+ await card.locator('#peer-modal-device').click();
+ assert.equal(await page.evaluate(()=>window.copied),'ac'.repeat(32));
+ await card.locator('#contact-more summary').click();
+ assert.ok(await card.locator('#peer-delete').isVisible());
+ await card.locator('#peer-verify').click();
+ assert.equal(await page.evaluate(()=>window.sent.at(-1).type),'verify');
+ const safety='061099105 098237255 082095130 050188142 014250051';
+ await page.evaluate(safety_number=>testUI.handlers.verification({peer_device:testUI.state.current,
+  safety_number,epoch:1,epoch_code:'037085 170232 223149 059169 103197',verified:false}),safety);
+ const verify=page.locator('#verification');
+ assert.ok(await verify.evaluate(dialog=>dialog.matches(':modal')));
+ assert.ok(await verify.locator('#epoch-code').isHidden());
+ await verify.locator('summary').click();
+ assert.ok(await verify.locator('#epoch-code').isVisible());
+ assert.ok(await verify.locator('#verification-confirm').isDisabled());
+ await verify.locator('input').fill('bad code');
+ await verify.locator('input').press('Enter');
+ assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{type:'verification_confirm',peer_device:'ac'.repeat(32),proof:'bad code'});
+ await page.evaluate(()=>testUI.handlers.verification_checked({peer_device:testUI.state.current,verified:false}));
+ assert.ok(await verify.locator('#key-error').isVisible());
+ await verify.locator('input').fill(safety);
+ await verify.locator('#verification-confirm').click();
+ await page.evaluate(()=>testUI.handlers.verification_checked({peer_device:testUI.state.current,verified:true}));
+ assert.equal(await verify.getAttribute('data-verified'),'true');
+ assert.equal(await verify.locator('input').inputValue(),'');
+ await page.keyboard.press('Escape');
+ assert.ok(await verify.isHidden());
+ await page.evaluate(()=>testUI.handlers.verification_checked({peer_device:testUI.state.current,verified:false}));
+ assert.ok(await verify.isHidden());
+ await page.locator('#peer-open').click();
+ await page.locator('#peer-rename').click();
+ await page.locator('.rename-dialog input').fill('Local name');
+ await page.locator('.rename-dialog input').press('Enter');
+ assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{type:'contact_name',device:'ac'.repeat(32),name:'Local name'});
+ // Long names, light theme, pending profile information and destructive actions.
+ await page.setViewportSize({width:820,height:550});
+ await page.evaluate(()=>{
+  document.documentElement.dataset.theme='light';
+  testUI.handlers.profile({device:testUI.state.current,display_name:'ДлинноеИмя'.repeat(8)});
+ });
+ await page.locator('#peer-open').click();
+ assert.ok(await page.locator('#peer-modal-code').isHidden());
+ assert.ok(await card.evaluate(node=>node.scrollWidth===node.clientWidth));
+ await page.evaluate(()=>testUI.handlers.profile({device:testUI.state.current,chat_code:'OBS-P3SNM-EDHNM',display_name:'X (PC)'}));
+ assert.ok(await page.locator('#peer-modal-code').isVisible());
+ await page.locator('#contact-more summary').click();
+ await page.locator('#peer-delete').click();
+ assert.ok(await page.locator('.action-confirm').isVisible());
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('.action-confirm').count(),0);
+ assert.equal(await page.evaluate(()=>window.sent.some(msg=>msg.type==='delete_conversation'&&msg.conversation==='chat-layout')),false);
+ await page.locator('#verify').click();
+ await page.evaluate(()=>testUI.handlers.verification({peer_device:'other',safety_number:'unrelated',verified:true}));
+ assert.ok(await verify.isHidden());
+ await page.evaluate(()=>testUI.handlers.verification({peer_device:testUI.state.current,safety_number:'000000001',epoch:7,epoch_code:'000',verified:true}));
+ assert.ok(await verify.isVisible());
+ await page.evaluate(()=>testUI.selectConversation('alice'));
+ assert.ok(await verify.isHidden());
  assert.deepEqual(errors,[]);
- console.log('PASS: selection/copy, chat/group pins and deletion, delete confirmation, dividers, zoom invariance, drawing/undo, captured photo recipient, QR pairing UI, browser audio capture/mute/consent/cleanup; no page errors');
+ console.log('PASS: profiles, verification, photo layout, history pagination, selection/copy, chat/group pins and deletion, delete confirmation, dividers, zoom invariance, drawing/undo, captured photo recipient, QR pairing UI, browser audio capture/mute/consent/cleanup; no page errors');
  } finally { await browser.close(); server.close(); }
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});
