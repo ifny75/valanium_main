@@ -1946,11 +1946,39 @@ function peerOf(conversation) {
 
 // --- события ядра -------------------------------------------------------------
 
+let linkedRefresh;
+const dirtyLinkedChats = new Set();
+const lanToggle = document.querySelector("[data-lan-sync]");
+lanToggle.checked = localStorage.getItem("valanium.lanSync") !== "false";
+lanToggle.onchange = () => {
+  localStorage.setItem("valanium.lanSync",String(lanToggle.checked));
+  submit({type:"lan_sync",enabled:lanToggle.checked});
+  if (!lanToggle.checked) handlers.lan_status({state:"off"});
+};
 const callChecks = new Map();
 const handlers = {
   call_audio(event) { audioCalls?.event(event); },
   pairing(event) { pairing?.event(event); },
   pairing_found(event) { pairing?.event(event); },
+  lan_status(event) {
+    $("lan-status").textContent = tr(!lanToggle.checked ? "Синхронизация выключена" :
+      event.state === "connected" ? "Подключено · чаты синхронизируются" :
+      event.state === "searching" ? "Поиск связанного устройства в локальной сети…" :
+      "Подключите устройство по QR для синхронизации");
+  },
+  lan_changed({conversation}) {
+    dirtyLinkedChats.add(conversation);
+    if (!linkedRefresh) linkedRefresh = setTimeout(() => {
+      linkedRefresh = null;
+      submit({type:"conversations"});
+      submit({type:"groups"});
+      for (const id of dirtyLinkedChats) {
+        history.delete(id);
+        if (id === conversationOf(state.current)) loadOlder(id);
+      }
+      dirtyLinkedChats.clear();
+    },180);
+  },
   diagnostics(event) {
     const labels={connection:tr("Подключение"),authentication:tr("Авторизация"),queue:tr("Очередь"),acknowledgement:tr("Подтверждение сервера")};
     $("delivery-timings").textContent=Object.entries(event.report||{}).filter(([key,value])=>labels[key]&&value?.count).map(([key,v])=>`${labels[key]}: ${v.last_ms} ms · p50 ${v.p50_ms} · p95 ${v.p95_ms}`).join("\n")||tr("Замеров пока нет");
@@ -1958,6 +1986,8 @@ const handlers = {
   status(event) {
     if (!event.has_identity) state.device = "";
     pairing?.start(event.has_identity);
+    submit({type:"lan_sync",enabled:lanToggle.checked && event.has_identity});
+    if (!lanToggle.checked) handlers.lan_status({state:"off"});
     if (!event.has_identity) {
       showScreen(localStorage.getItem(ONBOARDING_COMPLETE) === "1" ? "screen-entry" : "screen-language");
       $("entry-submit").disabled = false;
@@ -2110,7 +2140,7 @@ const handlers = {
         unread: existing?.unread ?? 0,
         preview: previewText(item.last_body)
           ? `${item.last_outgoing ? tr("Вы: ") : ""}${previewText(item.last_body)}`
-          : existing?.preview || "",
+          : item.last_body == null ? "" : existing?.preview || "",
         updatedAt: item.last_at ?? existing?.updatedAt ?? 0,
       });
       if (state.profilesSupported && !state.profiles.has(item.peer_device)) {

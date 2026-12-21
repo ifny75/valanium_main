@@ -27,6 +27,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 mod short_code;
 mod relay;
+pub(crate) mod lan;
 use crate::client::NetworkStream;
 
 const PREFIX: &str = "valanium-pair:v2:";
@@ -35,7 +36,7 @@ const OFFER_PREFIX: &str = "valanium-pair:v2-offer:";
 const DISCOVERY_PORT: u16 = 49173;
 const MAGIC: &str = "valanium-pair-discovery-v1";
 const LIFETIME: Duration = Duration::from_secs(180);
-const IO_TIMEOUT: Duration = Duration::from_secs(8);
+const IO_TIMEOUT: Duration = Duration::from_secs(35);
 const MAX_FRAME: usize = 4096;
 const MAX_PAYLOAD: usize = 2 * 1024 * 1024;
 const MAX_RECORD: usize = 16 * 1024 * 1024;
@@ -86,12 +87,15 @@ impl Cancellation {
 }
 
 struct Export {
+    local: Option<lan::Peer>,
+    commands: Option<mpsc::WeakUnboundedSender<Command>>,
     payload: Zeroizing<Vec<u8>>,
     history: Option<mpsc::Receiver<Result<Zeroizing<Vec<u8>>>>>,
 }
 impl Export {
     fn receiver() -> Self {
         Self {
+            local: None, commands: None,
             payload: Zeroizing::new(Vec::new()),
             history: None,
         }
@@ -100,6 +104,7 @@ impl Export {
 
 #[derive(Default)]
 struct Manager {
+    lan: lan::Worker,
     active: Option<Active>,
     discovery: Option<JoinHandle<()>>,
 }
@@ -278,11 +283,25 @@ async fn receive(
     plain.truncate(len);
     Ok(plain)
 }
+struct Channel {
+    transport: snow::TransportState,
+    sync: bool,
+    address: Option<[u8;4]>,
+}
+impl Channel {
+    fn direct(mut self, stream:&TcpStream) -> Self {
+        if let Ok(std::net::SocketAddr::V4(addr))=stream.peer_addr() {
+            if local_peer(*addr.ip()) { self.address=Some(addr.ip().octets()); }
+        }
+        self
+    }
+}
+
 async fn exchange(
     stream: &mut impl NetworkStream,
     invitation: &Invitation,
     initiator: bool,
-) -> Result<(snow::TransportState, String)> {
+) -> Result<(Channel, String)> {
     let psk = Zeroizing::new(hex::decode(&invitation.secret).map_err(|_| bad())?);
     exchange_key(stream, &invitation.id, &psk, initiator).await
 }
@@ -292,18 +311,20 @@ async fn exchange_key(
     id: &str,
     psk: &[u8],
     initiator: bool,
-) -> Result<(snow::TransportState, String)> {
+) -> Result<(Channel, String)> {
     let mut state = handshake(id, psk, initiator)?;
     let mut buffer = [0; MAX_FRAME];
+    // Older builds ignore the handshake payload and keep the original snapshot protocol.
+    let marker = b"lan-history-v1";
     if initiator {
-        let n = state.write_message(&[], &mut buffer).map_err(|_| bad())?;
+        let n = state.write_message(marker, &mut buffer).map_err(|_| bad())?;
         write_frame(stream, &buffer[..n]).await?;
-        let wire = read_frame(stream).await?;
-        state.read_message(&wire, &mut buffer).map_err(|_| bad())?;
-    } else {
-        let wire = read_frame(stream).await?;
-        state.read_message(&wire, &mut buffer).map_err(|_| bad())?;
-        let n = state.write_message(&[], &mut buffer).map_err(|_| bad())?;
+    }
+    let wire = read_frame(stream).await?;
+    let n = state.read_message(&wire, &mut buffer).map_err(|_| bad())?;
+    let sync = &buffer[..n] == marker;
+    if !initiator {
+        let n = state.write_message(if sync {marker} else {&[]}, &mut buffer).map_err(|_| bad())?;
         write_frame(stream, &buffer[..n]).await?;
     }
     let hash = Sha256::digest(state.get_handshake_hash());
@@ -316,7 +337,7 @@ async fn exchange_key(
         .map(|part| std::str::from_utf8(part).unwrap().to_owned())
         .collect::<Vec<_>>()
         .join(" ");
-    Ok((state.into_transport_mode().map_err(|_| bad())?, code))
+    Ok((Channel {transport: state.into_transport_mode().map_err(|_| bad())?, sync, address:None}, code))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -411,7 +432,7 @@ async fn accept_peer(
     listener: TcpListener,
     invite: &Invitation,
     announce_ready: bool,
-) -> Result<(TcpStream, snow::TransportState, String)> {
+) -> Result<(TcpStream, Channel, String)> {
     let end = Instant::now() + LIFETIME;
     // The UDP task belongs to this listener and is aborted when it closes.
     let announcement = if announce_ready {
@@ -445,7 +466,7 @@ async fn accept_peer(
         }
     }
 }
-async fn connect_peer(invite: &Invitation) -> Result<(TcpStream, snow::TransportState, String)> {
+async fn connect_peer(invite: &Invitation) -> Result<(TcpStream, Channel, String)> {
     // A PC can advertise several LAN adapters. A stale address with an open
     // TCP port must not prevent the real peer from authenticating.
     let mut attempts = tokio::task::JoinSet::new();
@@ -456,27 +477,34 @@ async fn connect_peer(invite: &Invitation) -> Result<(TcpStream, snow::Transport
     while let Some(result) = attempts.join_next().await {
         if let Ok(Ok(Ok(mut stream))) = result {
             let _ = stream.set_nodelay(true);
-            if let Ok((noise, code)) = exchange(&mut stream, invite, true).await {
+            if let Ok(Ok((noise, code))) = timeout(Duration::from_secs(4),exchange(&mut stream, invite, true)).await {
                 return Ok((stream, noise, code));
             }
         }
     }
-    Err(io_error("connect"))
+    lan::reverse_scan(invite).await
 }
 /// The destination side: generates its own device key and installs the account atomically.
 async fn receive_account(
     mut stream: impl NetworkStream,
-    mut noise: snow::TransportState,
+    channel: Channel,
     code: String,
     session: String,
     control: oneshot::Receiver<Option<Export>>,
     commands: mpsc::WeakUnboundedSender<Command>,
     sink: EventSink,
 ) -> Result<()> {
+    let Channel {transport:mut noise, sync, address} = channel;
     emit(&sink, &session, "verify", &code, "");
     confirm(control).await?;
     send(&mut stream, &mut noise, b"confirmed-v1").await?;
     receive_confirmation(&mut stream, &mut noise).await?;
+    let link = if sync {
+        let raw = receive(&mut stream, &mut noise).await?;
+        let mut peer=lan::Peer::decode(&raw)?;
+        peer.address=address;
+        Some(peer)
+    } else { None };
     let payload = receive_payload(&mut stream, &mut noise).await?;
     if payload.is_empty() || payload.len() > MAX_PAYLOAD {
         return Err(bad());
@@ -517,36 +545,38 @@ async fn receive_account(
         .ok_or_else(bad)?
         .send(Command::PairingInstall {
             session: session.clone(),
-            payload,
+            payload, link,
             done: std::sync::Mutex::new(Some(done)),
         })
         .map_err(|_| bad())?;
-    if !timeout(Duration::from_secs(600), completed)
-        .await
-        .map_err(io_error)?
-        .map_err(io_error)?
-    {
-        return Err(bad());
-    }
+    let device = timeout(Duration::from_secs(600), completed)
+        .await.map_err(io_error)?.map_err(io_error)?.ok_or_else(bad)?;
     // Local installation is durable before acknowledgement. A lost ACK does not
     // cause device-key reuse: this is a new device, never a cloned MLS snapshot.
-    let _ = send(&mut stream, &mut noise, b"installed-v1").await;
+    let mut ack = b"installed-v1".to_vec();
+    if sync { ack.extend_from_slice(&device); }
+    let _ = send(&mut stream, &mut noise, &ack).await;
     emit(&sink, &session, "complete", "", "");
     Ok(())
 }
 /// The source side: streams the confirmed export and waits for durable installation.
 async fn send_account(
     mut stream: impl NetworkStream,
-    mut noise: snow::TransportState,
+    channel: Channel,
     code: String,
     session: String,
     control: oneshot::Receiver<Option<Export>>,
     sink: EventSink,
 ) -> Result<()> {
+    let Channel {transport:mut noise, sync, address} = channel;
     emit(&sink, &session, "verify", &code, "");
     let mut exported = confirm(control).await?;
     send(&mut stream, &mut noise, b"confirmed-v1").await?;
     receive_confirmation(&mut stream, &mut noise).await?;
+    if sync {
+        let local = exported.local.as_ref().ok_or_else(bad)?;
+        send(&mut stream, &mut noise, &local.encode()).await?;
+    }
     send_payload(&mut stream, &mut noise, &exported.payload).await?;
     let mut history = exported.history.take().ok_or_else(bad)?;
     let mut count = 0u64;
@@ -570,9 +600,14 @@ async fn send_account(
     let len = noise
         .read_message(&wire, &mut confirmation)
         .map_err(|_| bad())?;
-    if &confirmation[..len] != b"installed-v1" {
-        return Err(bad());
-    }
+    let tail = confirmation[..len].strip_prefix(b"installed-v1").ok_or_else(bad)?;
+    if sync {
+        let mut peer = exported.local.take().ok_or_else(bad)?;
+        peer.device = tail.try_into().map_err(|_| bad())?;
+        peer.floor = 0;
+        peer.address=address;
+        lan::register(exported.commands.as_ref().ok_or_else(bad)?, peer).await?;
+    } else if !tail.is_empty() { return Err(bad()); }
     emit(&sink, &session, "complete", "", "");
     Ok(())
 }
@@ -601,6 +636,7 @@ async fn receiver(
 ) -> Result<()> {
     let _cleanup = StageCleanup { session: invite.id.clone(), commands: commands.clone() };
     let (stream, noise, code) = accept_invitation(listener, short, &invite, true).await?;
+    let noise=noise.direct(&stream);
     receive_account(stream, noise, code, invite.id.clone(), control, commands, sink).await
 }
 /// Account holder scans the new device's QR: connect, then send.
@@ -610,6 +646,7 @@ async fn sender(
     sink: EventSink,
 ) -> Result<()> {
     let (stream, noise, code) = connect_peer(&invite).await?;
+    let noise=noise.direct(&stream);
     send_account(stream, noise, code, invite.id.clone(), control, sink).await
 }
 /// Account holder shows the QR (e.g. a PC), new device scans it with its camera: listen, then send.
@@ -621,6 +658,7 @@ async fn offerer(
     sink: EventSink,
 ) -> Result<()> {
     let (stream, noise, code) = accept_invitation(listener, short, &invite, false).await?;
+    let noise=noise.direct(&stream);
     send_account(stream, noise, code, invite.id.clone(), control, sink).await
 }
 async fn accept_invitation(
@@ -628,11 +666,16 @@ async fn accept_invitation(
     short: Option<short_code::Offer>,
     invite: &Invitation,
     receiving: bool,
-) -> Result<(TcpStream, snow::TransportState, String)> {
+) -> Result<(TcpStream, Channel, String)> {
     // A single use of either method closes both listeners. A busy UDP port
     // or an exhausted code budget must leave the full QR usable.
     timeout(LIFETIME, async {
-        let qr = accept_peer(listener, invite, receiving);
+        let qr = async {
+            tokio::select! {
+                result=accept_peer(listener,invite,receiving)=>result,
+                result=lan::reverse_host(invite)=>result
+            }
+        };
         tokio::pin!(qr);
         if let Some(short) = short {
             tokio::select! {
@@ -654,6 +697,7 @@ async fn joiner(
 ) -> Result<()> {
     let _cleanup = StageCleanup { session: invite.id.clone(), commands: commands.clone() };
     let (stream, noise, code) = connect_peer(&invite).await?;
+    let noise=noise.direct(&stream);
     receive_account(stream, noise, code, invite.id.clone(), control, commands, sink).await
 }
 async fn send_payload(
@@ -848,6 +892,7 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                             return Err(CoreError::StoreLocked);
                         }
                         let payload = export_link(store)?;
+                        let local = lan::Peer::new(store)?;
                         let path = store.path();
                         let (tx, rx) = mpsc::channel(2);
                         tokio::task::spawn_blocking(move || {
@@ -858,6 +903,7 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                             }
                         });
                         Export {
+                            local: Some(local), commands: Some(COMMANDS.with(Clone::clone)),
                             payload,
                             history: Some(rx),
                         }
@@ -985,6 +1031,7 @@ pub(crate) fn handle(command: &Command, store: &Store, sink: &EventSink) -> bool
                             let _cleanup = (!sending).then(|| StageCleanup { session: session.clone(), commands: tx.clone() });
                             let flow = async {
                                 let (stream, noise, check) = short_code::join(code, sending).await?;
+                                let noise=noise.direct(&stream);
                                 if sending {
                                     return send_account(stream, noise, check, session.clone(), confirmed,
                                         Arc::clone(&callback)).await;
@@ -1077,7 +1124,7 @@ pub(crate) fn valid_receiver(session: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn install(session: &str, payload: &[u8], store: &Store) -> bool {
+pub(crate) fn install(session: &str, payload: &[u8], store: &Store, link: Option<&lan::Peer>) -> bool {
     MANAGER
         .try_with(|cell| {
             let manager = cell.borrow();
@@ -1089,6 +1136,7 @@ pub(crate) fn install(session: &str, payload: &[u8], store: &Store) -> bool {
                     .atomic(|| {
                         install_link(store, payload)?;
                         store.install_link_history(session)?;
+                        if let Some(peer) = link { lan::remember(store, peer)?; }
                         store.clear_link_stage(Some(session))?;
                         if !valid_receiver(session) {
                             return Err(bad());
@@ -1181,6 +1229,16 @@ mod tests {
                 let _ = std::fs::remove_file(format!("{}{suffix}", self.path));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn reverse_qr_when_desktop_cannot_accept_tcp() {
+        let port=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).await.unwrap().local_addr().unwrap().port();
+        let invite=Invitation{id:"11".repeat(16),secret:"22".repeat(32),port,addresses:vec![Ipv4Addr::LOCALHOST]};
+        let (a,b)=timeout(Duration::from_secs(18),async{
+            tokio::join!(lan::reverse_scan(&invite),lan::reverse_host(&invite))
+        }).await.unwrap();
+        assert_eq!(a.unwrap().2,b.unwrap().2);
     }
 
     #[test]
@@ -1478,6 +1536,42 @@ mod tests {
         let items = target.store().list_messages(chat, 10, None).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].body, b"from the desktop");
+        // Run both roles over actual UDP discovery and TCP on this test host.
+        let (s,t)=(source.store(),target.store());
+        let client=source.engine.as_ref().unwrap();
+        let server=target.engine.as_ref().unwrap();
+        server.submit(Command::LanTestListen).unwrap();
+        server.submit(Command::LanSync{enabled:true}).unwrap();
+        client.submit(Command::LanSync{enabled:true}).unwrap();
+        let wait_change=|d:&Device| {
+            let end=std::time::Instant::now()+Duration::from_secs(30);
+            loop {
+                let event=d.events.recv_timeout(end.saturating_duration_since(std::time::Instant::now())).unwrap();
+                if let Event::LanChanged{conversation,..}=event {return conversation}
+            }
+        };
+        s.insert_message(&[3;16],chat,false,103,b"received").unwrap();
+        let voice=vec![b'a';600000];
+        t.insert_message(&[4;16],chat,true,104,&voice).unwrap();
+        assert_eq!(wait_change(&source),hex::encode(chat));
+        assert_eq!(wait_change(&target),hex::encode(chat));
+        for db in [&s,&t] {
+            let rows=db.list_messages(chat,10,None).unwrap();
+            assert_eq!(rows.len(),3);
+            assert_eq!(rows[0].body,voice);
+            assert!(!rows[1].outgoing);
+        }
+        client.submit(Command::LanSync{enabled:false}).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let body="\u{2063}OBS1:{\"type\":\"text\",\"id\":\"lan-one\",\"text\":\"offline\"}";
+        s.insert_message(&[5;16],chat,false,105,body.as_bytes()).unwrap();
+        client.submit(Command::LanSync{enabled:true}).unwrap();
+        assert_eq!(wait_change(&target),hex::encode(chat));
+        t.insert_message(&[6;16],chat,false,105,body.as_bytes()).unwrap();
+        assert_eq!(t.list_messages(chat,20,None).unwrap().len(),4);
+        t.delete_message_by_id(chat,"lan-one").unwrap();
+        assert_eq!(wait_change(&source),hex::encode(chat));
+        assert_eq!(s.list_messages(chat,20,None).unwrap().len(),3);
     }
 
     #[test]

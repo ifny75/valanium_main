@@ -14,7 +14,7 @@ fn channel(receiving: bool) -> (&'static str, u16) {
     if receiving { (RECEIVE, PORT + 1) } else { (MAGIC_CODE, PORT) }
 }
 const ATTEMPTS: usize = 5;
-type Connected = (TcpStream, snow::TransportState, String);
+type Connected = (TcpStream, Channel, String);
 
 pub(super) fn parse(text: &str) -> Option<Zeroizing<String>> {
     if text.len() > 16 || !text.is_ascii() {

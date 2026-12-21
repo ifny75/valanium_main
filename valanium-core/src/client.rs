@@ -571,14 +571,19 @@ impl Engine {
 /// `recovery_code`, который нужен как раз тогда, когда клиент подключён.
 fn handle_local(command: &Command, store: &Store, sink: &EventSink) -> bool {
     if crate::calls::local(command, sink) { return true; }
+    if crate::pairing::lan::handle(command,store,sink) {return true;}
     if let Command::PairingCleanup { session } = command { let _=store.clear_link_stage(Some(session)); return true; }
     if let Command::PairingStage { session, seq, payload, done } = command {
         let ok=crate::pairing::valid_receiver(session)&&store.stage_link_record(session,*seq,payload).is_ok();
         if let Ok(mut done)=done.lock(){if let Some(done)=done.take(){let _=done.send(ok);}}return true;
     }
-    if let Command::PairingInstall { session, payload, done } = command {
-        let ok = crate::pairing::install(session, payload, store);
-        if ok { sink(status(store)); }
+    if let Command::PairingInstall { session, payload, done, link } = command {
+        let ok = crate::pairing::install(session, payload, store, link.as_ref())
+            .then(||store.load_credentials().ok().map(|c|c.device_pub())).flatten();
+        if ok.is_some() {
+            sink(status(store));
+            crate::pairing::lan::refresh(store, sink);
+        }
         if let Ok(mut done) = done.lock() { if let Some(done) = done.take() { let _ = done.send(ok); } }
         return true;
     }
@@ -877,7 +882,7 @@ fn handle_local(command: &Command, store: &Store, sink: &EventSink) -> bool {
                             peer_device: hex::encode(peer_device),
                             conversation: hex::encode(conversation),
                             last_body: last.as_ref().map(|row| {
-                                String::from_utf8_lossy(&row.body).into_owned()
+                                chat_preview(&row.body)
                             }),
                             last_at: last.as_ref().map(|row| row.created_at),
                             last_outgoing: last.map(|row| row.outgoing),
@@ -1397,6 +1402,9 @@ async fn own_devices_arrived(
         // Состав изменился — прежние рассылки устарели, и рассказать надо всем
         // заново. Иначе отозванное устройство осталось бы у собеседников
         // навсегда, а «выйти на других устройствах» ничего бы не значило.
+        for revoked in known.keys().filter(|key| !verified.contains_key(*key)) {
+            crate::pairing::lan::forget(store,sink,Some(revoked))?;
+        }
         store.save_setting(OWN_DEVICES, &serde_json::to_vec(&verified)?)?;
         store.save_setting(OWN_DEVICES_TOLD, &serde_json::to_vec::<Vec<String>>(&Vec::new())?)?;
     }
@@ -2118,6 +2126,18 @@ fn load_privacy_checked(store: &Store) -> Result<crate::privacy::Privacy> {
         Some(raw) => Ok(serde_json::from_slice(&raw)?),
         None => Ok(crate::privacy::Privacy::default()),
     }
+}
+
+// Conversation lists must not clone every last attachment across the JNI/webview boundary.
+fn chat_preview(raw:&[u8])->String {
+    let text=String::from_utf8_lossy(raw);
+    if text.len()<=1024 {return text.into_owned()}
+    if let Some(value)=text.strip_prefix("\u{2063}OBS1:").and_then(|v|serde_json::from_str::<serde_json::Value>(v).ok()) {
+        let kind=value["type"].as_str().unwrap_or("text");
+        let preview=serde_json::json!({"v":1,"type":kind,"text":value["text"].as_str().unwrap_or("").chars().take(240).collect::<String>()});
+        return format!("\u{2063}OBS1:{preview}");
+    }
+    text.chars().take(240).collect()
 }
 
 fn content_json(body: &str) -> Option<serde_json::Value> {
@@ -3393,6 +3413,7 @@ async fn pump(
                             fail(sink, "bad_device", "device must be hex");
                             continue;
                         };
+                        crate::pairing::lan::forget(store,sink,Some(&device))?;
                         let message = crate::keys::revoke_device_message(
                             &credentials.identity_pub(), &target,
                         );
@@ -3408,6 +3429,7 @@ async fn pump(
                             Ok(credentials) => credentials,
                             Err(err) => { fail(sink, "no_identity", &err.to_string()); continue; }
                         };
+                        crate::pairing::lan::forget(store,sink,None)?;
                         let message = crate::keys::revoke_other_devices_message(
                             &credentials.identity_pub(), &credentials.device_pub(),
                         );
@@ -4066,18 +4088,22 @@ async fn on_envelope(
             // Под нить, а не под группу: у собеседника с телефоном и ноутбуком
             // групп две, и переписка иначе легла бы в две разные ленты.
             let thread = store.thread_of(&group_id)?;
+            let mirrored = match store.lan_tag(&thread,false,&plaintext)? {
+                Some(tag) => store.lan_known(&tag)?.is_some(),
+                None => false,
+            };
             store.atomic(|| {
                 store.insert_message(&envelope.id, &thread, false, envelope.server_ts as i64, &plaintext)?;
                 store.save_mls(&mls.signer_public(), &mls.snapshot())
             })?;
             check_membership(mls, store, &group_id, sink);
-            sink(Event::Message {
+            if !mirrored { sink(Event::Message {
                 envelope_id: hex::encode(envelope.id),
                 conversation: hex::encode(&thread),
                 sender_device: device,
                 server_ts: envelope.server_ts,
                 body: String::from_utf8_lossy(&plaintext).into_owned(),
-            });
+            }); }
             // Optional encrypted receipt: disabled by default together with
             // read receipts. Never emit it for controls, groups or read events.
             if load_meta(store, &group_id).is_none() {
@@ -6368,6 +6394,16 @@ mod tests {
         assert_eq!(store.0.list_messages(&group,10,None).unwrap()[0].body,b"existing history");
         for item in crate::anon_queue::load(&store.0).unwrap(){bob.process(&item.ciphertext).unwrap();}
         let reply=bob.encrypt(&repaired,b"working again",&credentials.device_pub()).unwrap();assert!(matches!(alice.process(&reply).unwrap(),Incoming::Message{plaintext,..} if plaintext==b"working again"));
+    }
+
+    #[test]
+    fn chat_list_caps_imported_text_and_never_serializes_full_media() {
+        let data="x".repeat(600000);
+        let voice=format!("\u{2063}OBS1:{{\"type\":\"voice\",\"data\":\"{data}\"}}");
+        assert_eq!(chat_preview(data.as_bytes()).len(),240);
+        let compact=chat_preview(voice.as_bytes());
+        assert_eq!(content_json(&compact).unwrap()["type"],"voice");
+        assert!(compact.len()<100);
     }
 
     #[test]

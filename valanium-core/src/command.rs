@@ -30,6 +30,10 @@ pub enum Command {
     /// Foreground resume: probe the live socket before deciding to reconnect.
     ProbeConnection,
     Diagnostics,
+    #[cfg(test)] #[serde(skip)] LanTestListen,
+    LanSync { enabled: bool },
+    #[serde(skip)]
+    LanTask { task: crate::pairing::lan::Task },
     PairingListen,
     /// Explicit Internet QR. No user-supplied server addresses.
     PairingOnline { sending: bool, onion: bool, #[serde(default)] qr: Option<String> },
@@ -49,7 +53,8 @@ pub enum Command {
     PairingInstall {
         session: String,
         payload: zeroize::Zeroizing<Vec<u8>>,
-        done: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<bool>>>,
+        link: Option<crate::pairing::lan::Peer>,
+        done: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Option<[u8;32]>>>>,
     },
     RepairChannel { recipient_device:String },
     Disconnect,
@@ -301,6 +306,8 @@ pub enum Command {
 pub enum Event {
     CallAudio { call_id: String, data: String },
     Pairing { session: String, state: String, code: String, qr: String, qr_svg: String },
+    LanChanged { conversation: String, removed: bool },
+    LanStatus { state: String },
     PairingFound { session: String, address: String },
     Diagnostics { report: serde_json::Value },
     /// Соединение установлено, сервер представился.

@@ -417,7 +417,11 @@ export function createPairing({ send: main, invoke, tr, hasIdentity, onion, prep
       if (toggle.checked) start(hasIdentity()); else stop();
     };
   }
-  document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop(); else {offered=false;start(hasIdentity());} });
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) {
+      if (!modal || stage === 'scan') stop();
+    } else {offered=false;start(hasIdentity());}
+  });
   document.addEventListener('keydown',e=>{if (modal && e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
   window.addEventListener('beforeunload',stop);
   return {event,start,stop,incoming,refreshProfiles,failed:reason=>{if (!secondary) failed(reason);}};

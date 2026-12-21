@@ -933,7 +933,7 @@ fn main() {
             // Крестик прячет окно. Соединение при этом живёт: сообщения
             // продолжают приходить, и значок в трее показывает, что их ждут.
             if window.label() == "main" {
-                if matches!(event, tauri::WindowEvent::Focused(false) | tauri::WindowEvent::CloseRequested { .. }) {
+                if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                     let core = window.state::<Arc<Core>>();
                     if let Ok(slot) = core.engine.lock() {
                         if let Some(engine) = slot.as_ref() {

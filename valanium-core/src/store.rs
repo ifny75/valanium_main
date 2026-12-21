@@ -4,6 +4,7 @@
 //! идентификатор беседы и время. Ни текстов, ни ключей, ни адресатов.
 
 pub(crate) mod link_history;
+pub(crate) mod lan_history;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -384,12 +385,19 @@ impl Store {
         created_at: i64,
         body: &[u8],
     ) -> Result<()> {
+        let tag = self.lan_tag(conversation, outgoing, body)?;
+        if let Some(key) = &tag {
+            if self.lan_known(key)?.is_some() {return Ok(());}
+        }
         let sealed = self.key.seal(id, body)?;
         self.connection.execute(
             "INSERT INTO messages (id, conversation, outgoing, created_at, sealed)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![id, conversation, outgoing as i64, created_at, sealed],
         )?;
+        if let Some(key) = tag {
+            self.connection.execute("INSERT INTO lan_seen(tag,id) VALUES(?1,?2)",params![key,id])?;
+        }
         Ok(())
     }
 

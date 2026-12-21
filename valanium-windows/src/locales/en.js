@@ -1,4 +1,9 @@
 export default {
+  "Подключите устройство по QR для синхронизации": "Scan a QR code to link a device for sync",
+  "Поиск связанного устройства в локальной сети…": "Looking for a linked device on this network…",
+  "Подключено · чаты синхронизируются": "Connected · syncing chats",
+  "Синхронизация выключена": "Sync is off",
+  "Синхронизировать чаты в локальной сети": "Sync chats on the local network",
   "Восстановить доставку": "Repair delivery",
   "Восстановить доставку?": "Repair delivery?",
   "Будет создан новый защищённый канал с тем же собеседником. Аккаунт и история сохранятся. Непрочитанные старые сообщения может потребоваться отправить повторно.": "A new secure channel will be created with the same contact. Your account and history will be preserved. Old unread messages may need to be resent.",
